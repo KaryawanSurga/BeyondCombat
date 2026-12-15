@@ -1,0 +1,51 @@
+local club=modules.Club
+local model=modules.Fighter
+local s=modules.Bout.new()
+local hero=model(workspace,"FF415C","CA8057",1)
+local rival=model(workspace,"225DCD","B67247",-1)
+local ref=model(workspace,"121212","B67247",-1,true)
+club.dress(hero,1)
+club.dress(rival,1)
+if touchMode then
+ assert(#meshes==0 and hero.parts["finger-1_1"].Transparency==0)
+ hero.pose(s,s.a,0)
+ club.dress(hero,2)
+ assert(hero.parts["finger-1_1"].Transparency==1)
+ print("Raka procedural gloves passed")
+ return
+end
+assert(#meshes==2,"Raka missing")
+assert(textureReady==not noTexture)
+local m=meshes[1]
+assert(m~=meshes[2] and hero.parts.head.LocalTransparencyModifier==1)
+assert(hero.parts.shadow.LocalTransparencyModifier==nil)
+local function capture(index,t,shot)
+ hero.pose(s,s.a,t,shot)
+ local rows={}
+ for i,p in ipairs(m.positions) do
+  local center=m.part.CFrame.Position
+  rows[i]=string.format("%.5f %.5f %.5f",p.x+(shot and 0 or center.x+3),p.y+center.y,p.z)
+ end
+ print("SHOT","motion/frame"..index,table.concat(rows," "))
+end
+local fps=24
+for i=0,191 do
+ local t=i/fps
+ local pose=nil
+ if i<40 then
+  pose={portrait=true,x=0,yaw=0}
+ elseif i<84 then
+  pose={march=true,rest=true,x=0,yaw=0}
+ else
+  s.a.action=nil s.a.lock=0 s.a.guard=false s.a.stun=0
+  for _,pair in ipairs({{93,"J",.81},{110,"U",.83},{133,"I",.71}}) do
+   local move=modules.Bout.moves[pair[2]]
+   local remaining=move[1]+move[2]-(i-pair[1])/fps*pair[3]
+   if i>=pair[1] and remaining>0 then s.a.action=pair[2] s.a.lock=remaining end
+  end
+  if i>=171 and i<182 then
+   s.a.stun=.18*(i<174 and (i-170)/4 or (182-i)/8)
+  end
+ end
+ capture(i,t,pose)
+end

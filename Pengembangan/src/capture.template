@@ -1,0 +1,197 @@
+-- Mock engine, only validates local client control flow. No 3D rotations or rendering.
+local buttons={}
+local function signal()
+ return {Connect=function(self,fn) self.fire=fn end}
+end
+local function vec(x,y,z) return vector.create(x or 0,y or 0,z or 0) end
+local function point(x,y,z) return {X=x,Y=y,Z=z} end
+local X,Y,Z=vec(1,0,0),vec(0,1,0),vec(0,0,1)
+local frame={}
+local function matrix(p,x,y,z)
+ return setmetatable({Position=p,XVector=x,YVector=y,ZVector=z},frame)
+end
+local function cf(x,y,z)
+ return matrix(type(x)=="vector" and x or vec(x,y,z),X,Y,Z)
+end
+local function rotate(a,v) return a.XVector*v.x+a.YVector*v.y+a.ZVector*v.z end
+frame.__index=function(a,key)
+ if key=="Rotation" then return matrix(vec(),a.XVector,a.YVector,a.ZVector) end
+ if key=="PointToObjectSpace" then return function(m,v)
+  local d=v-m.Position
+  return vec(vector.dot(m.XVector,d),vector.dot(m.YVector,d),vector.dot(m.ZVector,d))
+ end end
+ error(key)
+end
+frame.__mul=function(a,b)
+ return matrix(a.Position+rotate(a,b.Position),rotate(a,b.XVector),rotate(a,b.YVector),rotate(a,b.ZVector))
+end
+frame.__add=function(a,b)return matrix(a.Position+b,a.XVector,a.YVector,a.ZVector)end
+local function angles(a,b,c)
+ local s,k=math.sin,math.cos
+ return matrix(vec(),X,vec(0,k(a),s(a)),vec(0,-s(a),k(a)))*
+ matrix(vec(),vec(k(b),0,-s(b)),Y,vec(s(b),0,k(b)))*
+ matrix(vec(),vec(k(c),s(c),0),vec(-s(c),k(c),0),Z)
+end
+local CFrame={new=cf,Angles=angles,fromMatrix=matrix}
+local Vector3={new=vec}
+local Vector2={new=point}
+local UDim2={fromScale=point,fromOffset=point}
+local UDim={new=point}
+local NumberSequence={new=point}
+local NumberSequenceKeypoint={new=point}
+local objects={}
+local Color3={fromHex=function(x)return x end}
+local Enum=setmetatable({RenderPriority={Camera={Value=200}}},{__index=function(_,key)
+ return setmetatable({},{__index=function(_,id)return key..id end})
+end})
+local Instance={}
+function Instance.new(kind,parent)
+ local obj={kind=kind,Parent=parent}
+ table.insert(objects,obj)
+ if kind=="UIGradient" then parent.UIGradient=obj end
+ if kind=="UITextSizeConstraint" then parent.limit=obj end
+ if kind=="TextLabel" then obj.FindFirstChildOfClass=function(self) return self.limit end end
+ if kind=="ImageLabel" or kind=="ScreenGui" then
+  obj.changed=signal()
+  obj.GetPropertyChangedSignal=function() return obj.changed end
+  if kind=="ScreenGui" then obj.AbsoluteSize=point(1672,941) end
+ end
+ if kind=="Sound" then obj.Play=function(self) self.played=true end end
+ if kind=="TextBox" then obj.GetPropertyChangedSignal=function() return signal() end end
+ if kind=="SpecialMesh" then parent.sphere=true end
+ if kind=="UICorner" then parent.round=true end
+ if kind=="UIGradient" then parent.gradient=true end
+ if kind=="UITextSizeConstraint" then parent.limiter=obj end
+ if kind=="TextButton" then
+  obj.Activated=signal()
+  obj.InputBegan=signal()
+  table.insert(buttons,obj)
+ end
+ return setmetatable(obj,{__index=function(o,k)
+  if k=="Position" then return o.CFrame.Position end
+  return nil
+ end})
+end
+local fan={}
+local parts={}
+for _,name in ipairs({"Left","Right","Body","Head","Hair","LFoot","RFoot","Sign"}) do
+ table.insert(parts,{Name=name,CFrame=cf()})
+end
+function fan:GetChildren() return parts end
+function fan:FindFirstChild() return parts[8] end
+local workspace={CurrentCamera={ViewportSize=vec(1600,900,0)}}
+local mockArena={mat={Name="Canvas",Color="original"},lamp={Name="Light"}}
+function mockArena:GetChildren() return {self.mat,self.lamp} end
+function mockArena:WaitForChild() return workspace end
+function workspace:WaitForChild(k) return k=="Arena" and mockArena or self end
+function workspace:GetChildren() return {fan} end
+local moves=0
+function workspace:BulkMoveTo(p,f)
+ assert(#p==6 and #f==#p)
+ moves+=1
+end
+local input={TouchEnabled=touchMode,KeyboardEnabled=not touchMode,InputBegan=signal(),InputEnded=signal(),InputChanged=signal(),WindowFocusReleased=signal()}
+local render
+local Content={fromObject=function(obj) return obj end}
+local service={}
+function service:CreateEditableMesh()
+ if touchMode then return nil end
+ local m={n=0}
+ function m:AddVertex() self.n+=1 return self.n end
+ function m:AddTriangle(a,b,c) assert(a>0 and b<=self.n and c~=b) end
+ return m
+end
+function service:CreateMeshPartAsync(m)
+ assert(m.n>2)
+ return {Clone=function() return Instance.new("MeshPart") end}
+end
+local bus={OnClientEvent=signal()}
+function bus:FireServer(...) self.sent={...} end
+local services={SoundService={},AssetService=service,ReplicatedStorage={WaitForChild=function() return bus end},
+ Lighting={},Players={LocalPlayer=workspace},UserInputService=input,
+ StarterGui={GetCoreGuiEnabled=function()return true end,SetCoreGuiEnabled=function()end},
+ RunService={BindToRenderStep=function(_,_,_,fn)render=fn end}
+}
+local warn=function(text,...) if text~="Raka MMA - procedural fallback" then print(text,...) end end
+local game={GetService=function(_,k)return assert(services[k])end}
+local script={Parent={WaitForChild=function(_,name)return name end,Motion="Motion",Bout="Bout"}}
+local modules={Pose=require("./Pose"),Bout=require("./Bout"),Motion=require("./Motion")}
+local function require(k) return assert(modules[k]) end
+math.randomseed(201)
+-- CLIENT
+local function tick(n)
+ for i=1,n do render(1/60) end
+end
+local function btn(name)
+ for _,item in ipairs(buttons) do
+  if item.Name==name then return item end
+ end
+ error("missing "..name)
+end
+local function visible(item)
+ while item do
+  if item.Visible==false or ((item.kind=="Model" or item.kind=="Folder") and not item.Parent) then return false end
+  item=item.Parent
+ end
+ return true
+end
+local function click(name)
+ assert(visible(btn(name)),"hidden "..name)
+ btn(name).Activated.fire()
+ tick(1)
+end
+local function enter()
+ input.InputBegan.fire({KeyCode=Enum.KeyCode.Return},false)
+ tick(1)
+end
+tick(105)
+if mode=="home" then tick(19)
+elseif mode=="roster" then click("Roster") tick(12)
+elseif mode=="face" then click("Style") click("Option3") tick(4)
+elseif mode=="entry" then click("Start") tick(314)
+elseif mode=="demo" then click("Practice") click("KONTAK")
+else
+ click("Start")
+ click("Skip")
+ tick(79)
+ btn("ControlJ").InputBegan.fire({UserInputType=Enum.UserInputType.Touch})
+ tick(9)
+end
+do
+local function dump()
+ local function pack(a) return string.format("%.6f %.6f %.6f",a.x,a.y,a.z) end
+ local function cfdata(c) return pack(c.Position).." "..pack(c.XVector).." "..pack(c.YVector).." "..pack(c.ZVector) end
+ print("cam "..cfdata(workspace.CurrentCamera.CFrame))
+ for id,rows in pairs(modules.Shape.profiles) do
+  print("shape "..id)
+  local count=0
+  modules.Shape.geometry(rows,function(a) count+=1 print("v "..pack(a)) return count end,
+   function(a,b,c) print("i "..a.." "..b.." "..c) end)
+ end
+ local function bounds(item)
+  if item.kind=="ScreenGui" then return 0,0,1672,941 end
+  if not item.Parent or not item.Parent.kind or not item.Size or not rawget(item,"Position") then return end
+  local x,y,w,h=bounds(item.Parent)
+  if not x then return end
+  return x+item.Position.X*w,y+item.Position.Y*h,w*item.Size.X,h*item.Size.Y
+ end
+ local function outputGui(o)
+  local x,y,w,h=bounds(o)
+  if not x or not visible(o) then return end
+  local bg=((o.BackgroundTransparency or 0)<1 and o.BackgroundColor3) or "none"
+  local line=string.format("ui %.3f %.3f %.3f %.3f %s %s %d %d %s",x,y,w,h,bg,o.TextColor3 or "FFFFFF",o.round and 1 or 0,o.Rotation or 0,o.TextXAlignment or "Center")
+  print(line.." "..(o.limiter and o.limiter.MaxTextSize or 999).." "..(o.gradient and 1 or 0).." "..(o.Text=="" and o.PlaceholderText or o.Text or ""):gsub("\n"," "))
+ end
+ for _,o in ipairs(objects) do
+  if (o.kind=="Part" or o.kind=="MeshPart") and o.CFrame and visible(o) and (o.Transparency or 0)<1 then
+   print("obj "..o.Name.." "..o.Color.." "..pack(o.Size).." "..cfdata(o.CFrame).." "..(o.profile or (o.sphere and "sphere" or "box")).." "..(o.Transparency or 0))
+  elseif o.kind=="TextBox" or o.kind=="Frame" or o.kind=="TextLabel" or o.kind=="TextButton" then
+   if o.Parent and o.Parent.kind=="SurfaceGui" and o.Parent.Parent.Size then
+    local p=o.Parent.Parent
+    print("sign "..pack(p.Size).." "..cfdata(p.CFrame).." "..o.TextColor3.." "..o.Text)
+   else outputGui(o) end
+  end
+ end
+end
+dump()
+end

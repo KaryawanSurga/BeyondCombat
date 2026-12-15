@@ -1,0 +1,117 @@
+{
+  "name": "BeyondCombat",
+  "tree": {
+    "$className": "DataModel",
+    "Workspace": {
+      "$className": "Workspace",
+      "Arena": {
+        "$path": "Arena.model.json"
+      },
+      "$properties": {
+        "StreamingEnabled": false
+      }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "Boot": {
+        "$path": "Boot.server.luau"
+      }
+    },
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "Fight": {
+          "$path": "Fight.client.luau"
+        },
+        "Bout": {
+          "$path": "Bout.luau"
+        },
+        "Ringside": {
+          "$path": "Ringside.luau"
+        },
+        "Fighter": {
+          "$path": "Fighter.luau"
+        },
+        "Motion": {
+          "$path": "Motion.luau"
+        },
+        "Venue": {
+          "$path": "Venue.luau"
+        },
+        "Show": {
+          "$path": "Show.luau"
+        },
+        "Pose": {
+          "$path": "Pose.luau"
+        },
+        "Lab": {
+          "$path": "Lab.luau"
+        },
+        "HUD": {
+          "$path": "HUD.luau"
+        },
+        "Shape": {
+          "$path": "Shape.luau"
+        },
+        "Ring": {
+          "$path": "Ring.luau"
+        },
+        "Club": {
+          "$path": "Club.luau"
+        },
+        "Tour": {
+          "$path": "Tour.luau"
+        },
+        "Circuit": {
+          "$path": "Circuit.luau"
+        },
+        "Stage": {
+          "$path": "Stage.luau"
+        },
+        "RakaSkin": {
+          "$path": "RakaSkin.luau"
+        },
+        "RakaGeo1": {
+          "$path": "RakaGeo1.luau"
+        },
+        "RakaGeo2": {
+          "$path": "RakaGeo2.luau"
+        },
+        "RakaTex1": {
+          "$path": "RakaTex1.luau"
+        },
+        "RakaTex2": {
+          "$path": "RakaTex2.luau"
+        },
+        "RakaTex3": {
+          "$path": "RakaTex3.luau"
+        },
+        "RakaTex4": {
+          "$path": "RakaTex4.luau"
+        },
+        "RakaTex5": {
+          "$path": "RakaTex5.luau"
+        },
+        "RakaTex6": {
+          "$path": "RakaTex6.luau"
+        },
+        "RakaTex7": {
+          "$path": "RakaTex7.luau"
+        },
+        "RakaTex8": {
+          "$path": "RakaTex8.luau"
+        },
+        "RakaTex9": {
+          "$path": "RakaTex9.luau"
+        },
+        "RakaTex10": {
+          "$path": "RakaTex10.luau"
+        }
+      },
+      "$properties": {
+        "LoadCharacterAppearance": false
+      }
+    }
+  }
+}

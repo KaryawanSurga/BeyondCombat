@@ -1,0 +1,70 @@
+-- Drive the shipping server callback with fake players and a fixed heartbeat.
+local function signal() return {Connect=function(s,f) s.fire=f end} end
+local players={PlayerRemoving=signal()}
+local function instance() return {Parent=players} end
+local a,b,c=instance(),instance(),instance()
+a.UserId,b.UserId,c.UserId=1,2,3
+a.Name,b.Name,c.Name="Ardi","Budi","Chika"
+players.PlayerAdded=signal()
+function players:GetPlayers() return {} end
+local bus={OnServerEvent=signal()}
+local Instance={new=function(kind) assert(kind=="RemoteEvent") return bus end}
+function bus:FireClient(p,kind,data)
+ p.event,p.data=kind,data
+end
+local beat=signal()
+local location={WaitForChild=function(_,k)return k end}
+local services={Players=players,StarterPlayer={WaitForChild=function()return location end},ReplicatedStorage={},RunService={Heartbeat=beat}}
+local game={GetService=function(_,k)return assert(services[k]) end}
+local modules={Motion=require("./Motion"),Bout=require("./Bout"),Club=require("./Club")}
+local function require(k) return assert(modules[k]) end
+do
+-- SERVER
+end
+local send=bus.OnServerEvent.fire
+players.PlayerAdded.fire(a)
+players.PlayerAdded.fire(b)
+players.PlayerAdded.fire(c)
+function players:GetPlayers() return {a,b,c} end
+local function tick(n) for i=1,n do beat.fire(1/60) end end
+send(a,"find",1,"1122")
+send(b,"find",3,"4455")
+send(c,"find",2,"1122")
+assert(a.event=="paired" and a.data==2 and c.event=="paired" and b.event=="waiting")
+tick(280)
+send(c,"input","U",false)
+tick(20)
+assert(a.event=="frame" and a.data.a.hp==88 and c.data.b.hp==88)
+local view=modules.Bout.restore(c.data)
+assert(view.impact.attacker==view.a and view.impact.target==view.b and view.a.x<view.b.x)
+players.PlayerRemoving.fire(c)
+assert(a.event=="left")
+send(b,"leave")
+send(a,"find",1,"")
+send(b,"find",2,"")
+assert(a.event=="paired" and b.event=="paired")
+tick(286)
+for i=1,38 do
+ send(a,"input","J",false)
+ tick(37)
+ if a.data.result then break end
+end
+assert(a.data.result and a.data.victor==1 and b.data.victor==2)
+assert(b.data.a.hp==0 and a.data.b.hp==0)
+assert(modules.Bout.restore(b.data).winner==b.data.b)
+send(b,"find",4,"")
+assert(b.event=="waiting")
+send(b,"leave")
+send(a,"find",6,"")
+assert(a.event=="waiting")
+print("server mock passed: private code, queue, mirrored hit, disconnect, KO, result, requeue, cancel")
+send(a,"profile")
+assert(a.data.wins==1 and a.data.xp==75)
+send(b,"profile")
+assert(b.data.losses==1 and b.data.xp==30)
+send(a,"leave")
+send(b,"find",1,"@Ardi")
+assert(a.event=="challenge" and a.data=="Budi")
+send(a,"find",3,"@Budi")
+assert(a.event=="paired" and b.event=="paired")
+print("server mock passed: reciprocal @challenge and server-awarded online records")

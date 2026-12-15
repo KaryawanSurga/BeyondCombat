@@ -1,0 +1,35 @@
+local function checkRaka(scene)
+ local hero=meshes[1]
+ assert(hero and hero.part.Parent.Name=="Fighter_1" and hero.part.Parent.Parent and hero.part.Transparency==0,scene)
+ assert(hero.updates>0)
+ print("Observed",scene,hero.updates,hero.n,hero.t)
+end
+checkRaka("home")
+click("Start")
+local red=false
+for i=1,820 do
+ tick(1)
+ for _,item in ipairs(objects) do
+  if item.kind=="Frame" and item.Name=="red" and item.Visible and item.Parent.Name=="BeyondCombat" then
+   if not red then checkRaka("walkout") end
+   red=true
+  end
+ end
+ if visible(btn("ControlJ")) then break end
+end
+assert(red and visible(btn("ControlJ")))
+checkRaka("live")
+local touch={UserInputType=Enum.UserInputType.Touch}
+for i=1,5 do
+ btn("ControlJ").InputBegan.fire(touch)
+ tick(24)
+end
+checkRaka("punch")
+btn("ControlK").InputBegan.fire(touch)
+tick(27)
+checkRaka("kick")
+click("Pause")
+click("LeaveMatch")
+tick(10)
+assert(visible(btn("Start")))
+checkRaka("return home")

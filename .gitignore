@@ -1,0 +1,33 @@
+# Studio, archives, tools and local-only instructions
+*.lock
+*.rbxl
+*.rbxlx
+!/BeyondCombat.rbxlx
+*.bak
+*.zip
+*.exe
+*.log
+.env*
+/AGENTS.md
+/Pengembangan/Arsip/
+/Pengembangan/check/
+/Pengembangan/temp-*/
+/Pengembangan/src/mock-*.luau
+/Pengembangan/src/snapshot.luau
+/Pengembangan/src/shot.txt
+/Pengembangan/src/decor.txt
+/Pengembangan/src/*.png
+# Local render caches
+__pycache__/
+*.dat
+*.xyz
+/Pengembangan/Raka/motion/
+/Pengembangan/Raka/*.png
+!/Pengembangan/Raka/Raka-home.png
+!/Pengembangan/Raka/Raka-MMA.png
+/Pengembangan/Raka/*.mp4
+!/Pengembangan/Raka/Raka-MMA.mp4
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

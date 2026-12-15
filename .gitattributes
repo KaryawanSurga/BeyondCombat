@@ -1,0 +1,12 @@
+* text=auto
+*.rbxlx binary
+*.glb binary
+*.png binary
+*.mp4 binary
+*.luau text eol=lf
+*.json text eol=lf
+*.ps1 text eol=crlf
+*.sha256 text eol=crlf
+*.md text eol=lf
+*.mock text eol=lf
+*.template text eol=lf

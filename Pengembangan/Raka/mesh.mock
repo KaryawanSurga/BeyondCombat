@@ -1,0 +1,64 @@
+-- Exercise the same Luau code with the embedded GLB payload, including image failure and mesh budget failure.
+local rawRequire=require
+local function require(k)
+ if modules[k] then return modules[k] end
+ assert(string.sub(k,1,4)=="Raka",k)
+ return rawRequire("./"..k)
+end
+local alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+local decode={}
+for i=1,#alphabet do decode[string.byte(alphabet,i)]=i-1 end
+decode[61]=0
+services.EncodingService={Base64Decode=function(_,input)
+ local b=buffer.tostring(input)
+ local size=#b/4*3-(b:sub(-2)=="==" and 2 or b:sub(-1)=="=" and 1 or 0)
+ local out=buffer.create(size)
+ for i=1,#b,4 do
+  local a,h,c,d=string.byte(b,i,i+3)
+  local l=decode[a]*262144+decode[h]*4096+decode[c]*64+decode[d]
+  local p=3*(i-1)/4
+  buffer.writeu8(out,p,math.floor(l/65536))
+  if p+1<size then buffer.writeu8(out,p+1,math.floor(l/256)%256) end
+  if p+2<size then buffer.writeu8(out,p+2,l%256) end
+ end
+ return out
+end}
+local meshes={}
+local textureReady=false
+function service:CreateEditableImage()
+ if noTexture then return nil end
+ return {WritePixelsBuffer=function(_,_,_,p) assert(buffer.len(p)==1064960) textureReady=true end}
+end
+function service:CreateEditableMesh()
+ if touchMode then return nil end
+ local m={n=0,t=0,c=0,positions={},tint={}}
+ function m:AddVertex(p) self.n+=1 self.positions[self.n]=p return self.n end
+ function m:AddNormal() return self.n end
+ function m:AddUV() return self.n end
+ function m:AddColor(col) self.c+=1 self.tint[self.c]=col return self.c end
+ function m:SetColor(id,col) assert(self.tint[id]) self.tint[id]=col end
+ function m:SetPosition(id,p)
+  assert(id<=self.n and vector.magnitude(p)<40,"Bad Raka position")
+  self.positions[id]=p
+  if id==1 then self.updates=(self.updates or 0)+1 end
+ end
+ function m:AddTriangle(a,b,c)
+  assert(a~=b and a~=c and b~=c and a>0 and b>0 and c>0 and a<=self.n and b<=self.n and c<=self.n)
+  self.t+=1
+  return self.t
+ end
+ function m:SetFaceNormals(face,ids) assert(face==self.t and #ids==3) end
+ m.SetFaceColors=m.SetFaceNormals
+ m.SetFaceUVs=m.SetFaceNormals
+ return m
+end
+function service:CreateMeshPartAsync(m)
+ local part=Instance.new("MeshPart")
+ function part:Clone() return Instance.new("MeshPart") end
+ if m.n>3000 then
+  assert(m.n==4369 and m.t==8360)
+  table.insert(meshes,m)
+  m.part=part
+ end
+ return part
+end

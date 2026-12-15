@@ -1,0 +1,13 @@
+﻿Raka    rbxassetid://85680587200808
+Bagas    rbxassetid://135636760872079
+Elang    rbxassetid://86059320386736
+Danu    rbxassetid://71450564501963
+Bima    rbxassetid://117886073536754
+Nara    rbxassetid://81570256985049
+Sarung tinju    rbxassetid://95922128511087
+Piala    rbxassetid://124736612538607
+Globe    rbxassetid://109933424721505
+Pengaturan    rbxassetid://134270828332301
+Koin    rbxassetid://89646213842731
+Lokasi    rbxassetid://115956759615423
+Pencarian    rbxassetid://81517476897004

@@ -1,0 +1,61 @@
+local club=modules.Club
+local model=modules.Fighter
+local s=modules.Bout.new()
+local hero=model(workspace,"FF415C","CA8057",1)
+local rival=model(workspace,"225DCD","B67247",-1)
+local ref=model(workspace,"121212","B67247",-1,true)
+club.dress(hero,1)
+club.dress(rival,1)
+if touchMode then
+ assert(#meshes==0 and hero.parts["finger-1_1"].Transparency==0)
+ hero.pose(s,s.a,0)
+ club.dress(hero,2)
+ assert(hero.parts["finger-1_1"].Transparency==1)
+ print("Raka procedural gloves passed")
+ return
+end
+assert(#meshes==2,"Raka missing")
+assert(textureReady==not noTexture)
+local m=meshes[1]
+assert(m~=meshes[2] and hero.parts.head.LocalTransparencyModifier==1)
+assert(hero.parts.shadow.LocalTransparencyModifier==nil)
+local function shot(name,t,pose)
+ hero.pose(s,s.a,t,pose)
+ rival.pose(s,s.b,t)
+ assert(m.part.Transparency==0 and m.part.Parent==hero.model)
+ assert(meshes[2].part.Transparency==0)
+ if saveShots then
+  local rows={}
+  for i,p in ipairs(m.positions) do rows[i]=string.format("%.5f %.5f %.5f",p.x,p.y+m.part.CFrame.Position.y,p.z) end
+  print("SHOT",name,table.concat(rows," "))
+ end
+end
+shot("Home",.52,{portrait=true,x=0,yaw=0})
+shot("Entrance",.195,{march=true,rest=true,x=0,yaw=0})
+shot("Guard",.41)
+s.a.guard=true
+shot("Block",.3)
+s.a.guard=false
+for _,key in ipairs({"J","U","H","B","Y","K","O","I","L","Q"}) do
+ local move=modules.Bout.moves[key]
+ s.a.action=key
+ for i=0,9 do
+  s.a.lock=(move[1]+move[2])*(1-i/9)
+  hero.pose(s,s.a,.22*i)
+ end
+ s.a.lock=move[2]
+ shot(key,1.03)
+end
+s.a.action=nil s.a.lock=0
+s.a.stun=.18
+shot("Hit",.41)
+s.a.stun=0 s.a.hp=0 s.fall=1
+shot("KO",.33)
+s.a.hp=100 s.ground=1 s.top=s.a
+shot("Top",.11)
+club.dress(hero,2)
+assert(m.part.Transparency==1 and hero.parts.head.LocalTransparencyModifier==0)
+club.dress(hero,1)
+shot("Return",.16)
+assert(m.updates>100 and meshes[2].updates>5 and meshes[2].updates<m.updates)
+print("Raka data, independent actors, home, entrance, guard, all strikes, recoil, KO, ground, switch passed. Texture",textureReady,"poses",m.updates)

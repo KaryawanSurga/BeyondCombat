@@ -1,0 +1,391 @@
+-- Mock engine, only validates local client control flow. No engine rendering.
+local buttons={}
+local function signal()
+ return {Connect=function(self,fn) self.fire=fn end}
+end
+local function vec(x,y,z) return vector.create(x or 0,y or 0,z or 0) end
+local function point(x,y,z) return {X=x,Y=y,Z=z} end
+local X,Y,Z=vec(1,0,0),vec(0,1,0),vec(0,0,1)
+local frame={}
+local function matrix(p,x,y,z)
+ return setmetatable({Position=p,XVector=x,YVector=y,ZVector=z},frame)
+end
+local function cf(x,y,z)
+ return matrix(type(x)=="vector" and x or vec(x,y,z),X,Y,Z)
+end
+local function rotate(a,v) return a.XVector*v.x+a.YVector*v.y+a.ZVector*v.z end
+frame.__index=function(a,key)
+ if key=="Rotation" then return matrix(vec(),a.XVector,a.YVector,a.ZVector) end
+ if key=="PointToObjectSpace" then return function(m,v)
+  local d=v-m.Position
+  return vec(vector.dot(m.XVector,d),vector.dot(m.YVector,d),vector.dot(m.ZVector,d))
+ end end
+ error(key)
+end
+frame.__mul=function(a,b)
+ return matrix(a.Position+rotate(a,b.Position),rotate(a,b.XVector),rotate(a,b.YVector),rotate(a,b.ZVector))
+end
+frame.__add=function(a,b)return matrix(a.Position+b,a.XVector,a.YVector,a.ZVector)end
+local function angles(a,b,c)
+ local s,k=math.sin,math.cos
+ return matrix(vec(),X,vec(0,k(a),s(a)),vec(0,-s(a),k(a)))*
+ matrix(vec(),vec(k(b),0,-s(b)),Y,vec(s(b),0,k(b)))*
+ matrix(vec(),vec(k(c),s(c),0),vec(-s(c),k(c),0),Z)
+end
+local CFrame={new=cf,Angles=angles,fromMatrix=matrix}
+local Vector3={new=vec}
+local Vector2={new=point}
+local UDim2={fromScale=point,fromOffset=point}
+local UDim={new=point}
+local NumberSequence={new=point}
+local NumberSequenceKeypoint={new=point}
+local objects={}
+local Color3={fromHex=function(x)return x end}
+local Enum=setmetatable({RenderPriority={Camera={Value=200}}},{__index=function(_,key)
+ return setmetatable({},{__index=function(_,id)return key..id end})
+end})
+local Instance={}
+function Instance.new(kind,parent)
+ local obj={kind=kind,Parent=parent}
+ table.insert(objects,obj)
+ if kind=="UIGradient" then parent.UIGradient=obj end
+ if kind=="UITextSizeConstraint" then parent.limit=obj end
+ if kind=="TextLabel" then obj.FindFirstChildOfClass=function(self) return self.limit end end
+ if kind=="ImageLabel" or kind=="ScreenGui" then
+  obj.changed=signal()
+  obj.GetPropertyChangedSignal=function() return obj.changed end
+  if kind=="ScreenGui" then obj.AbsoluteSize=point(1672,941) end
+ end
+ if kind=="Sound" then obj.Play=function(self) self.played=true end end
+ if kind=="TextBox" then obj.changed=signal() obj.GetPropertyChangedSignal=function() return obj.changed end end
+ if kind=="SpecialMesh" then parent.sphere=true end
+ if kind=="UICorner" then parent.round=true end
+ if kind=="TextButton" then
+  obj.Activated=signal()
+  obj.InputBegan=signal()
+  table.insert(buttons,obj)
+ end
+ return setmetatable(obj,{__index=function(o,k)
+  if k=="Position" then return o.CFrame.Position end
+  return nil
+ end})
+end
+local fan={}
+local parts={}
+for _,name in ipairs({"Left","Right","Body","Head","Hair","LFoot","RFoot","Sign"}) do
+ table.insert(parts,{Name=name,CFrame=cf()})
+end
+function fan:GetChildren() return parts end
+function fan:FindFirstChild() return parts[8] end
+local workspace={CurrentCamera={ViewportSize=vec(1600,900,0)}}
+local mockArena={mat={Name="Canvas",Color="original"},lamp={Name="Light"}}
+function mockArena:GetChildren() return {self.mat,self.lamp} end
+function mockArena:WaitForChild() return workspace end
+function workspace:WaitForChild(k) return k=="Arena" and mockArena or self end
+function workspace:GetChildren() return {fan} end
+local moves=0
+function workspace:BulkMoveTo(p,f)
+ assert(#p==6 and #f==#p)
+ moves+=1
+end
+local input={TouchEnabled=touchMode,KeyboardEnabled=not touchMode,InputBegan=signal(),InputEnded=signal(),InputChanged=signal(),WindowFocusReleased=signal()}
+local render
+local Content={fromObject=function(obj) return obj end}
+local service={}
+function service:CreateEditableMesh()
+ if touchMode then return nil end
+ local m={n=0}
+ function m:AddVertex() self.n+=1 return self.n end
+ function m:AddTriangle(a,b,c) assert(a>0 and b<=self.n and c~=b) end
+ return m
+end
+function service:CreateMeshPartAsync(m)
+ assert(m.n>2)
+ return {Clone=function() return Instance.new("MeshPart") end}
+end
+local bus={OnClientEvent=signal()}
+function bus:FireServer(...) self.sent={...} end
+local services={SoundService={},AssetService=service,ReplicatedStorage={WaitForChild=function() return bus end},
+ Lighting={},Players={LocalPlayer=workspace},UserInputService=input,
+ StarterGui={GetCoreGuiEnabled=function()return true end,SetCoreGuiEnabled=function()end},
+ RunService={BindToRenderStep=function(_,_,_,fn)render=fn end}
+}
+local warn=print
+local game={GetService=function(_,k)return assert(services[k])end}
+local script={Name="Fight",Parent={WaitForChild=function(_,name)return name end,Motion="Motion",Bout="Bout"}}
+local modules={Pose=require("./Pose"),Bout=require("./Bout"),Motion=require("./Motion")}
+local function require(k) return assert(modules[k]) end
+math.randomseed(201)
+-- CLIENT
+local function tick(n)
+ for i=1,n do render(1/60) end
+end
+local function btn(name)
+ for _,item in ipairs(buttons) do
+  if item.Name==name then return item end
+ end
+ error("missing "..name)
+end
+local function visible(item)
+ while item do
+  if item.Visible==false then return false end
+  item=item.Parent
+ end
+ return true
+end
+local function click(name)
+ assert(visible(btn(name)),"hidden "..name)
+ btn(name).Activated.fire()
+ tick(1)
+end
+local function enter()
+ input.InputBegan.fire({KeyCode=Enum.KeyCode.Return},false)
+ tick(1)
+end
+tick(3)
+assert(not visible(btn("Start")))
+tick(102)
+assert(visible(btn("Start")) and not visible(btn("KONTAK")))
+if touchMode then
+ assert(visible(btn("Start")) and visible(btn("Roster")) and visible(btn("More")))
+end
+local arena=workspace:WaitForChild("Arena")
+assert(services.Lighting.ClockTime==0)
+local function auditMenu()
+ local gui=btn("Start").Parent.Parent
+ local function bounds(o)
+  if o==gui then return 0,0,o.AbsoluteSize.X,o.AbsoluteSize.Y end
+  local x,y,w,h=bounds(o.Parent)
+  return x+w*o.Position.X,y+h*o.Position.Y,w*o.Size.X,h*o.Size.Y
+ end
+ for _,s in ipairs({{1672,941},{1280,720},{1024,768},{844,390},{667,320},{568,280},{390,844},{360,640}}) do
+  gui.AbsoluteSize=point(s[1],s[2])
+  gui.changed.fire()
+  local rects={}
+  for _,item in ipairs(objects) do
+   if (item.kind=="TextButton" or item.kind=="TextBox") and visible(item) then
+    local x,y,w,h=bounds(item)
+    assert(x>=-0.1 and y>=-0.1 and x+w<=s[1]+.1 and y+h<=s[2]+.1,item.Name.." off screen")
+    assert(w>=43.9 and h>=43.9,item.Name.." small "..w.." x "..h.." at "..s[1])
+    for _,r in ipairs(rects) do
+     assert(x+w<=r.x+.1 or x>=r.x+r.w-.1 or y+h<=r.y+.1 or y>=r.y+r.h-.1,item.Name.." overlaps "..r.name)
+    end
+    table.insert(rects,{x=x,y=y,w=w,h=h,name=item.Name})
+   end
+  end
+ end
+ gui.AbsoluteSize=point(1672,941)
+ gui.changed.fire()
+end
+auditMenu()
+click("Roster")
+auditMenu()
+for _,item in ipairs(objects) do
+ if item.Name=="Search" then
+  item.Text="kupang"
+  item.changed.fire()
+  assert(visible(btn("Select3")) and not visible(btn("Select1")))
+  item.Text="" item.changed.fire()
+ end
+end
+click("Select4")
+click("RosterBack")
+local function showsName(value)
+ for _,o in ipairs(objects) do
+  if o.kind=="TextLabel" and visible(o) and o.Text and o.Text:find(value,1,true) then return true end
+ end
+ return false
+end
+assert(showsName("RAKA PRATAMA"))
+click("Roster")
+for i=1,6 do
+ click("Select"..i)
+ assert(showsName(modules.Club.people[i][1]))
+end
+click("Choose")
+assert(showsName("NARA SATRIA"))
+click("Roster")
+click("Select1")
+click("Choose")
+click("More")
+click("Goals")
+click("missions1")
+click("missionsBack")
+click("More")
+click("Ranking")
+click("RankBack")
+click("Outfit")
+click("shop1")
+click("shopBack")
+click("Online")
+click("Queue")
+assert(bus.sent[1]=="find")
+bus.OnClientEvent.fire("waiting")
+bus.OnClientEvent.fire("paired",3)
+tick(3)
+assert(visible(btn("ControlJ")))
+local wire=modules.Bout.new()
+for _,w in ipairs({3.5,1.8,0}) do
+ wire.wait=w
+ bus.OnClientEvent.fire("frame",modules.Bout.snap(wire,false))
+ tick(5)
+end
+wire.round=2 wire.wait=5.3 wire.breakStats={21,46}
+bus.OnClientEvent.fire("frame",modules.Bout.snap(wire,true))
+tick(3)
+bus.OnClientEvent.fire("left")
+tick(2)
+assert(visible(btn("Start")))
+click("Career")
+click("League1")
+click("Offer2")
+click("Skip")
+tick(80)
+click("Pause")
+click("LeaveMatch")
+click("Venue")
+for i=3,5 do click("Place"..i) end
+click("Place2")
+click("PickVenue")
+assert(services.Lighting.ClockTime==15.65 and arena.mat.Color=="EACB94")
+assert(arena.lamp.LocalTransparencyModifier==1)
+
+click("Venue")
+click("Place1")
+click("PickVenue")
+assert(services.Lighting.ClockTime==0 and arena.mat.Color=="original")
+assert(arena.lamp.LocalTransparencyModifier==0)
+click("Venue")
+click("Place2")
+click("PickVenue")
+click("Practice")
+click("KONTAK")
+assert(btn("ControlJ").BackgroundColor3=="E31D31")
+local function read(name,idx)
+ for _,item in ipairs(objects) do
+  if item.Name==name and visible(item) then
+   idx-=1
+   if idx==0 then return item end
+  end
+ end
+ error("missing "..name)
+end
+assert(read("HPPercent",1).Text=="78%" and read("HPPercent",2).Text=="86%")
+assert(read("STAMINAPercent",1).Text=="58%" and read("STAMINAPercent",2).Text=="74%")
+assert(read("Clock",1).Text=="0:42" and read("Round",1).Text=="RONDE 1/3")
+assert(math.abs(read("Fill",1).Size.X-.78)<.0001)
+-- SNAPSHOT
+for _,keyName in ipairs({"Two","Three","Four"}) do
+ input.InputBegan.fire({KeyCode={Name=keyName}},false)
+ tick(30)
+ click("KONTAK")
+end
+click("MENU")
+click("Style")
+for i=3,9 do click("Option"..i) end
+click("CancelStyle")
+click("Style")
+click("Tab2")
+click("Option10")
+click("Option13")
+click("Tab3")
+for _,i in ipairs({1,2,11,12}) do click("Option"..i) end
+click("SpinL")
+click("Zoom")
+click("Tab4")
+click("Up1")
+click("Tab1")
+click("Save")
+click("Settings")
+click("chat")
+click("SettingsBack")
+click("More")
+click("Guide")
+for _,k in ipairs({"J","K","L","U","I","O","H","Y","B"}) do
+ click("Preview"..k)
+ tick(47)
+end
+click("GuideBack")
+click("Start")
+assert(visible(btn("Skip")))
+tick(100)
+assert(visible(btn("Skip")) and not visible(btn("ControlJ")))
+local seen={}
+for i=1,715 do
+ tick(1)
+ for _,item in ipairs(objects) do
+  if item.kind=="Frame" and item.Name and item.Visible and item.Parent.Name=="BeyondCombat" then seen[item.Name]=true end
+ end
+end
+for _,name in ipairs({"draw","venue","red","blue","tape","face","corners"}) do assert(seen[name],name) end
+assert(visible(btn("ControlJ")))
+assert(read("HPPercent",1).Text=="100%" and read("HPPercent",2).Text=="100%")
+click("Pause")
+local before=read("Clock",1).Text
+tick(67)
+assert(read("Clock",1).Text==before)
+click("Pause")
+local key={UserInputType=Enum.UserInputType.Keyboard,KeyCode={Name="F"}}
+input.InputBegan.fire(key,false)
+tick(1)
+assert(btn("ControlF").BackgroundColor3=="E31D31")
+input.InputEnded.fire(key)
+tick(1)
+assert(btn("ControlF").BackgroundColor3=="1C1C22")
+local touch={UserInputType=Enum.UserInputType.Touch}
+local function duel()
+ local attacks=0
+ local post={}
+ for _,o in ipairs(objects) do if o.kind=="Frame" and (o.Name=="finish" or o.Name=="replay" or o.Name=="podium") then post[o.Name]=o end end
+ local visited={}
+ for i=1,1250 do
+  for name,node in pairs(post) do if node.Visible then visited[name]=true end end
+  if visible(btn("Again")) then break end
+  if visible(btn("ControlJ")) then
+   btn("ControlJ").InputBegan.fire(touch)
+   attacks+=1
+  elseif visible(btn("ControlL")) then btn("ControlL").InputBegan.fire(touch) end
+  tick(11)
+ end
+ assert(attacks>0 and moves>2)
+ assert(visited.finish and visited.podium)
+ if not visited.replay then error("KO replay did not play in sample duel") end
+ print("observed finish, replay, winner and stats")
+ assert(visible(btn("Again")))
+end
+duel()
+click("Again")
+click("Skip")
+tick(85)
+duel()
+click("Home")
+click("More")
+click("Goals")
+click("missions1")
+click("missionsBack")
+assert(services.Lighting.ClockTime==15.65)
+click("Venue")
+click("Place1")
+click("PickVenue")
+assert(services.Lighting.ClockTime==0)
+enter()
+assert(visible(btn("Skip")))
+enter()
+tick(85)
+assert(visible(btn("ControlJ")))
+click("Pause")
+assert(visible(btn("LeaveMatch")))
+click("LeaveMatch")
+assert(visible(btn("Start")) and not visible(btn("ControlJ")))
+assert(services.Lighting.ClockTime==0)
+click("Practice")
+click("KONTAK")
+assert(not visible(btn("LeaveMatch")))
+click("MENU")
+click("Start")
+click("Skip")
+tick(85)
+assert(visible(btn("ControlJ")) and not visible(btn("LeaveMatch")))
+assert(read("Clock",1).Text=="1:00" and read("HPPercent",1).Text=="100%")
+print("passed single-place flow: home, demo, fight, pause, home, demo, fight")
+print("mock client passed: indoor/outdoor, cosmetics, move preview, intro, touch + keyboard, result, rematch, home, skip")
