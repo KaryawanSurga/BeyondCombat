@@ -59,7 +59,7 @@ for key,move in pairs(M.moves) do
  assert(Motion.attack(move,move[2],key)==1)
  assert(Motion.attack(move,move[2]-.055,key)==1)
  assert(Motion.attack(move,0,key)<.001)
- local round=M.new()
+ local round=M.new(key=="N" and "muay" or nil)
  round.ai=100
  round.a.x=-1.5
  round.b.x=1.5
@@ -126,13 +126,13 @@ for n=1,6 do
 end
 for _,key in ipairs(C.keys) do
  for _,g in ipairs({true,"low",false}) do
-  local r=M.new()
+  local r=M.new(key=="N" and "muay" or nil)
   r.a.x=-1.51 r.b.x=1.51
   local peer={guard=g}
   for i=1,40 do
    M.step(r,1/60,i==1 and key or nil,false,nil,peer)
   end
-  local low=key=="O" or key=="K" or key=="B"
+  local low=key=="O" or key=="K" or key=="B" or key=="N"
   local blocked=(g=="low" and low) or (g==true and not low and key~="L")
   assert(r.impact and (not not r.impact.blocked)==blocked)
   local view=M.restore(M.snap(r,true))

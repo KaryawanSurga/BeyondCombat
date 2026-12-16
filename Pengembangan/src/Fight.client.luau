@@ -132,7 +132,7 @@ local studioPortrait=false
 local packet,drag
 local sent=0
 local lastPhase,bellRound
-if remote then remote.OnClientEvent:Connect(function(event,data,gear)
+if remote then remote.OnClientEvent:Connect(function(event,data,gear,format,cornerSet)
  if event=="frame" then
   if show.online() then packet=data end
  else
@@ -140,7 +140,7 @@ if remote then remote.OnClientEvent:Connect(function(event,data,gear)
    active=false paused=false packet=nil
    table.clear(held)
   end
-  show.network(event,data,gear)
+  show.network(event,data,gear,format,cornerSet)
  end
 end) end
 if remote then remote:FireServer("profile") end
@@ -148,7 +148,7 @@ local function press(k,obj)
  if lab and lab.open then lab.action(k) return end
  if not active or paused then return end
  if k=="A" or k=="F" or k=="G" or k=="D" then held[obj]=k
- elseif M.moves[k] and s.wait<=0 then pending=k end
+ elseif M.allows(s.format,k) and s.wait<=0 then pending=k end
 end
 local function pause()
  if lab and lab.open then lab.action("Space") return end
@@ -165,7 +165,7 @@ local function leaveMatch()
  s=M.new()
  show.home()
 end
-local hud,update=HUD(gui.Parent,mobile,press,pause,leaveMatch)
+local hud,update=HUD(gui.Parent,mobile,press,pause,leaveMatch,M)
 lab=Lab(gui,hero,rival,ref,show,M)
 input.InputBegan:Connect(function(obj,used)
  if used then return end
@@ -197,7 +197,7 @@ local function render(dt)
  end
  if paused and not show.online() then dt=0 end
  local phase=show.step(dt)
- local portrait=phase=="style" or phase=="home" or phase=="settings" or phase=="roster"
+ local portrait=phase=="style" or phase=="home" or phase=="settings" or phase=="roster" or phase=="vip"
  if portrait~=studioPortrait then
   studioPortrait=portrait
   light.Ambient=rgb(portrait and "948686" or "686375")

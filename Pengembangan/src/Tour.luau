@@ -74,6 +74,22 @@ return function(hero,rival,wing,ref,M,menu,stage)
    put(hero,0,front-.34,0,{rest=true,seat=true})
    put(ref,-.65,front+.38,-1.25,{rest=true,open=true})
    camera(-.92,2.8,math.max(7.7,7/ratio),2.19,.045*age)
+  elseif phase=="gym" then
+   local tall=ratio<1.12
+   local d=math.max(11.5,7.4/ratio)
+   local x=tall and -1.4 or d*.71*ratio*.185
+   local exercise=menu.gymExercise
+   local beat=age%(exercise==2 and .57 or .95)
+   if exercise then attack(({"U","J","Q"})[exercise],beat) end
+   put(hero,x+(exercise==3 and .32*math.sin(age*4) or 0),-.28,0,{rest=not exercise,march=exercise==3})
+   stage.train(x+3.08,exercise and exercise~=3 and math.sin(beat*6.3)*.14 or 0)
+   camera(0,3.1,d,tall and 1.38 or 2.64)
+  elseif phase=="vip" then
+   local tall=ratio<1.12
+   local d=math.max(10.2,6/ratio)
+   local x=tall and 0 or d*.71*ratio*.22
+   put(hero,x,front-.24+.15*math.sin(age*.8),0,{rest=true})
+   camera(0,2.77,d,tall and 1.05 or 2.53)
   elseif phase=="roster" then
    local d=math.max(9.8,7.9/ratio)
    local mid=d*.71*ratio*.24

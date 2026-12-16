@@ -15,7 +15,7 @@ $dest="./mock-"+$tmp.Name+".luau"
 try {
 
  $bin=if(Test-Path ..\check\luau.exe){"..\check\luau.exe"}else{"luau"}
- $server=(Get-Content server.template -Encoding UTF8 -Raw).Replace('-- SERVER',(Get-Content Boot.server.luau -Raw -Encoding utf8))
+ $server=(Get-Content server.template -Encoding UTF8 -Raw).Replace('-- GYM SERVER',(Get-Content GymService.luau -Raw -Encoding utf8)).Replace('-- SERVER',(Get-Content Boot.server.luau -Raw -Encoding utf8))
  [IO.File]::WriteAllText((Join-Path $PSScriptRoot $dest),$server,[Text.UTF8Encoding]::new($false))
  & $bin $dest
  if($LASTEXITCODE -ne 0){throw "server simulation failed"}

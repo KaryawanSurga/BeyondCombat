@@ -3,13 +3,37 @@ local M = {}
 M.moves = {
  J={.14,.24,3.85,9,7}, K={.36,.46,4.85,21,16}, L={.43,.55,3.35,26,9},
  H={.26,.34,3.56,16,13}, Y={.315,.42,3.42,19,16}, B={.19,.28,3.72,12,10}, Q={.10,.37,0,13,0},
- U={.22,.31,3.92,14,12}, I={.49,.54,4.69,29,21}, O={.27,.39,4.32,15,9}
+ U={.22,.31,3.92,14,12}, I={.49,.54,4.69,29,21}, O={.27,.39,4.32,15,9}, N={.29,.39,3.25,18,14}
 }
-local function fighter(x,d)
- return {stats={attempts=0,landed=0,damage=0,blocks=0,counters=0,takedowns=0,head=0,body=0,legs=0,rocked=0,best=0},head=100,body=100,legs=100,combo=0,chain=0,dazed=0,x=x,d=d,hp=100,energy=100,lock=0,stun=0,guard=false,walk=0,delay=0}
+M.formats = {
+ {id="muay", name="MUAY THAI", detail="Pukulan, tendangan, dan serangan lutut (N)", attacks={"J","U","H","Y","B","K","I","O","N"}},
+ {id="boxing", name="BOXING", detail="Pukulan ke kepala dan badan", attacks={"J","U","H","Y","B"}},
+ {id="kickboxing", name="KICKBOXING", detail="Pukulan dan tendangan", attacks={"J","U","H","Y","B","K","I","O"}},
+ {id="strikekick", name="STRIKE KICK", detail="Tendangan atas, badan, dan bawah", attacks={"K","I","O"}},
+ {id="mma", name="MMA", detail="Pukulan, tendangan, dan takedown", attacks={"J","U","H","Y","B","K","I","O","L"}},
+}
+local formats={}
+for _,format in ipairs(M.formats) do
+ formats[format.id]=format
+ format.allowed={Q=true}
+ for _,key in ipairs(format.attacks) do format.allowed[key]=true end
 end
-function M.new()
- return {a=fighter(-3,1),b=fighter(3,-1),round=1,time=60,ai=.7,ground=0,flash=0,info="",score=0,wait=0}
+function M.format(id) return formats[id] or formats.mma end
+function M.allows(id,key) return M.format(id).allowed[key]==true end
+
+local function fighter(x,d)
+ return {stats={attempts=0,landed=0,damage=0,blocks=0,counters=0,takedowns=0,head=0,body=0,legs=0,rocked=0,best=0,lowEnergy=0,outOfRange=0,cleanDamage=0},head=100,body=100,legs=100,combo=0,chain=0,dazed=0,x=x,d=d,hp=100,energy=100,lock=0,stun=0,guard=false,walk=0,delay=0}
+end
+function M.new(format)
+ return {a=fighter(-3,1),b=fighter(3,-1),format=M.format(format).id,round=1,time=60,ai=.7,ground=0,flash=0,info="",score=0,wait=0}
+end
+function M.ragdoll(format,wins)
+ local s=M.new(format)
+ local progression=wins/(wins+12)
+ s.ragdollMovement=progression
+ s.b.speed=1+.7*progression
+ s.tempo=1+1.25*progression
+ return s
 end
 local function reset(f,x)
  f.x=x
@@ -37,9 +61,12 @@ local function update(f,o,dt,dir,guard,key)
  if f.lock>0 or f.stun>0 then return end
  f.action=nil
  local m=M.moves[key]
- if m and not f.guard and f.energy>=m[4] then
+ local discount=f.moveDiscount and f.moveDiscount[key] or 0
+ local cost=m and m[4]-discount
+ if cost and key~="Q" and not f.guard and f.energy<cost then f.stats.lowEnergy+=1 end
+ if cost and not f.guard and f.energy>=cost then
   if key~="Q" then f.stats.attempts+=1 end
-  f.energy-=m[4]
+  f.energy-=cost
   f.delay=.62
   f.action=key
   f.lock=m[1]+m[2]
@@ -52,7 +79,7 @@ local function update(f,o,dt,dir,guard,key)
 end
 local function impact(s,f,o,kind,amount,blocked)
  local counter=not blocked and o.action~="Q" and o.action~=nil and not o.hit
- local zone=(kind=="KICK" or kind=="BODY" or kind=="TAKEDOWN") and "body" or kind=="LOW" and "legs" or "head"
+ local zone=(kind=="KICK" or kind=="BODY" or kind=="TAKEDOWN" or kind=="LUTUT") and "body" or kind=="LOW" and "legs" or "head"
  local damage=math.min(o.hp,blocked and amount or math.floor(amount*(f.power or 1)*(1+(f.skill and f.skill[f.action] or 0)*.05)*(o.resist or 1)+.5))
  local rocked=false
  if not blocked then
@@ -71,6 +98,7 @@ local function impact(s,f,o,kind,amount,blocked)
   o.stats.blocks+=1
  else
   f.stats.landed+=1
+  f.stats.cleanDamage+=damage
   if counter then f.stats.counters+=1 end
   if kind=="TAKEDOWN" then f.stats.takedowns+=1 end
  end
@@ -89,20 +117,21 @@ local function resolve(s,f,o)
  local m=M.moves[f.action]
  if not m or f.hit or f.lock>m[2] then return end
  f.hit=true
- if f.action=="Q" or math.abs(f.x-o.x)>m[3] then return end
+ if f.action=="Q" then return end
+ if math.abs(f.x-o.x)>m[3] then f.stats.outOfRange+=1 return end
  if o.action=="Q" and o.lock>=.14 and o.lock<=.422 and f.action~="L" and f.action~="O" then
   s.flash=.23
   s.info="ELAK"
   return
  end
  local grab=f.action=="L"
- local low=f.action=="B" or f.action=="K" or f.action=="O"
+ local low=f.action=="B" or f.action=="K" or f.action=="O" or f.action=="N"
  local blocked=o.guard and (not not o.low)==low and not grab and o.energy>=6
  if blocked then
   o.energy-=6
   o.delay=.35
  end
- impact(s,f,o,({H="HOOK",Y="UPPERCUT",B="BODY",J="JAB",K="KICK",U="CROSS",I="HIGH",O="LOW",L="TAKEDOWN"})[f.action],blocked and 1 or m[5],blocked)
+ impact(s,f,o,({H="HOOK",Y="UPPERCUT",B="BODY",J="JAB",K="KICK",U="CROSS",I="HIGH",O="LOW",L="TAKEDOWN",N="LUTUT"})[f.action],blocked and 1 or m[5],blocked)
  if grab and o.hp>0 then
   s.ground=2.6
   f.walk=0
@@ -121,6 +150,19 @@ local function resolve(s,f,o)
   o.lock=0
   o.x=math.clamp(o.x+f.d*.51,-8.27,8.27)
  end
+end
+local function legalBotMove(format,gap,preferred)
+ if format.id=="mma" then return preferred end
+ if format.id=="muay" and gap<=M.moves.N[3] and math.random()<.33 then return "N" end
+ if format.allowed[preferred] and M.moves[preferred][3]>=gap then return preferred end
+ local chosen,count=nil,0
+ for _,key in ipairs(format.attacks) do
+  if M.moves[key][3]>=gap then
+   count+=1
+   if math.random(count)==1 then chosen=key end
+  end
+ end
+ return chosen
 end
 function M.step(s,dt,key,guard,dir,peer)
  if s.result then return end
@@ -160,6 +202,7 @@ function M.step(s,dt,key,guard,dir,peer)
   end
  else
   local gap=b.x-a.x
+  local format=M.format(s.format)
   s.ai-=dt
   local botKey
   if not peer and s.ai<=0 and b.lock==0 and b.stun==0 and gap<4.6 then
@@ -168,15 +211,20 @@ function M.step(s,dt,key,guard,dir,peer)
    if s.tactic=="BOXER" and gap<3.8 and r<.65 then botKey=gap<3.4 and (r<.18 and "H" or r<.31 and "Y" or r<.45 and "B" or "J") or r<.31 and "U" or "J" end
    if s.tactic=="GRAPPLER" and gap<3.3 and r<.45 then botKey="L" end
    if s.tactic=="KICKER" and r<.55 then botKey=r<.3 and "K" or "O" end
+   botKey=legalBotMove(format,gap,botKey)
    s.ai=math.random(66,132)/(100*(s.tempo or 1))
-   s.cover=math.random()<.53
+   s.cover=math.random()<.53+.22*(s.ragdollMovement or 0)
    s.low=math.random()<.32
   end
-  update(a,b,dt,dir or (gap>3.05 and 1 or 0),guard,key)
+  update(a,b,dt,dir or (gap>3.05 and 1 or 0),guard,format.allowed[key] and key or nil)
   if peer then
-   update(b,a,dt,peer.dir or (gap>3.05 and 1 or 0),peer.guard,peer.key)
+   update(b,a,dt,peer.dir or (gap>3.05 and 1 or 0),peer.guard,format.allowed[peer.key] and peer.key or nil)
   else
-   update(b,a,dt,gap>3.2 and 1 or 0,s.cover==true and s.ai<.44 and s.ai>0 and (s.low and "low" or true),botKey)
+   local direction=gap>3.2 and 1 or 0
+   if s.ragdollMovement and s.ragdollMovement>0 and b.energy<20+28*s.ragdollMovement and gap<3.65 and s.ai>.35 then
+    direction=-1
+   end
+   update(b,a,dt,direction,s.cover==true and s.ai<.44 and s.ai>0 and (s.low and "low" or true),botKey)
   end
   resolve(s,a,b)
   resolve(s,b,a)
@@ -208,6 +256,7 @@ local function clone(f,mirror)
  local copy=table.clone(f)
  copy.stats=table.clone(f.stats)
  copy.skill=nil
+ copy.moveDiscount=nil
  if mirror then copy.d=-f.d copy.x=-f.x end
  return copy
 end
@@ -217,7 +266,7 @@ function M.snap(s,mirror)
  local e=s.impact
  local victor=s.winner and (s.winner==a and 1 or 2) or 0
  local ending=s.result and (s.a.hp==0 or s.b.hp==0) and "KO" or "POIN"
- return {a=clone(a,mirror),b=clone(b,mirror),round=s.round,time=s.time,wait=s.wait,flash=s.flash,info=s.info,ground=s.ground,press=s.press,
+ return {a=clone(a,mirror),b=clone(b,mirror),format=s.format,round=s.round,time=s.time,wait=s.wait,flash=s.flash,info=s.info,ground=s.ground,press=s.press,
   topIndex=s.top and (s.top==a and 1 or 2),victor=victor,serial=s.serial,fall=s.fall,
   result=s.result and (victor==0 and "SERI" or (victor==1 and "MENANG   /   " or "KALAH   /   ")..ending),
   event=e and {kind=e.kind,zone=e.zone,combo=e.combo,rocked=e.rocked,blocked=e.blocked,damage=e.damage,toA=e.target==a},
