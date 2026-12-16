@@ -56,7 +56,7 @@ local function meter(panel,x,y,name,tone,right)
   pct.Text=tostring(math.floor(num+.5)).."%"
  end
 end
-local function create(parent,mobile,press,onPause,onLeave)
+local function create(parent,mobile,press,onPause,onLeave,Bout)
  local layer=Instance.new("ScreenGui")
  layer.Name="MatchHUD"
  layer.ResetOnSpawn=false
@@ -88,6 +88,7 @@ local function create(parent,mobile,press,onPause,onLeave)
  local stB=meter(box,.624,.721,"STAMINA",yellow,true)
  local timer=text(box,"Clock","1:00",.436,.10,.128,.50)
  local round=text(box,"Round","RONDE 1/3",.435,.655,.13,.195)
+ local formatName=text(root,"FightFormat","",.367,.076,.266,.036)
  local badge=frame(root,"Brand",.425,.007,.15,.067)
  text(badge,"Wordmark","BEYOND",0,0,1,.66)
  text(badge,"Title","C O M B A T",0,.68,1,.28)
@@ -104,6 +105,8 @@ local function create(parent,mobile,press,onPause,onLeave)
  leave.Activated:Connect(onLeave)
  local controls={}
  local hints={}
+ local caps={}
+ local kneeSlot=false
  local left=mobile and .019 or .221
  local total=1-2*left
  for i,entry in ipairs({{"A","MUNDUR",.194},{"F","BLOK",.166},{"J","JAB",.146},{"K","TENDANG",.213},{"L","TAKEDOWN",.241}}) do
@@ -117,6 +120,7 @@ local function create(parent,mobile,press,onPause,onLeave)
   controls[k]=btn
   if not mobile then
    local cap=text(btn,"Key",k,.047,.148,.034/width*.55,.704)
+   caps[k]=cap
    cap.BackgroundTransparency=.18
    cap.BackgroundColor3=rgb("06060A")
    corner(cap,.155)
@@ -124,7 +128,7 @@ local function create(parent,mobile,press,onPause,onLeave)
   local dx=mobile and .04 or .09+.019/width
   hints[k]=text(btn,"Label",entry[2],dx,.24,.95-dx,.52)
   btn.InputBegan:Connect(function(obj)
-   if obj.UserInputType==Enum.UserInputType.Touch or obj.UserInputType==Enum.UserInputType.MouseButton1 then press(k,obj) end
+   if obj.UserInputType==Enum.UserInputType.Touch or obj.UserInputType==Enum.UserInputType.MouseButton1 then press(k=="L" and kneeSlot and "N" or k,obj) end
   end)
  end
  local notice=text(root,"Notice","",.37,.116,.26,.043)
@@ -171,6 +175,9 @@ local function create(parent,mobile,press,onPause,onLeave)
   more[k]=btn
  end
  local function update(s,back,guard,paused)
+  kneeSlot=not s.demo and Bout.allows(s.format,"N")
+  formatName.Visible=not s.demo
+  formatName.Text=Bout.format(s.format).name
   player.Text=s.a.name or "RAKA PRATAMA"
   opponent.Text=s.b.name or "BAGAS WIJAYA"
   for i,f in ipairs({s.a,s.b}) do
@@ -194,7 +201,7 @@ local function create(parent,mobile,press,onPause,onLeave)
    streak.Text=e.combo.." HIT"
   end
   for k,btn in pairs(more) do
-   btn.Visible=not s.demo and s.ground<=0 and not paused
+   btn.Visible=not s.demo and s.ground<=0 and not paused and (k=="G" or Bout.allows(s.format,k))
    btn.BackgroundColor3=rgb((k==s.a.action or (k=="G" and guard=="low")) and red or coal)
   end
   hpA(s.a.hp)
@@ -214,11 +221,13 @@ local function create(parent,mobile,press,onPause,onLeave)
   hint.Text=ground and (s.top==s.a and "Ketuk JAB berulang" or "Ketuk LOLOS 3 kali") or s.a.energy<9 and "Mundur untuk pulihkan stamina" or "Maju otomatis   •   Tahan untuk blok atau mundur"
   if s.round>1 and s.wait>1.15 and not paused then notice.Text="JEDA RONDE" hint.Visible=false end
   for k,btn in pairs(controls) do
-   btn.Visible=not ground or k==(s.top==s.a and "J" or "L")
-   local active=k==s.a.action or (k=="A" and back) or (k=="F" and guard==true)
+   local key=k=="L" and kneeSlot and "N" or k
+   btn.Visible=ground and k==(s.top==s.a and "J" or "L") or not ground and (s.demo or k=="A" or k=="F" or Bout.allows(s.format,key))
+   local active=key==s.a.action or (k=="A" and back) or (k=="F" and guard==true)
    btn.BackgroundColor3=rgb(active and "E31D31" or coal)
   end
-  hints.L.Text=ground and "LOLOS" or s.demo and "PINGGUL" or "TAKEDOWN"
+  hints.L.Text=ground and "LOLOS" or s.demo and "PINGGUL" or kneeSlot and "LUTUT" or "TAKEDOWN"
+  if caps.L then caps.L.Text=kneeSlot and "N" or "L" end
   hints.A.Text=s.demo and "MENU" or "MUNDUR"
  end
  return root,update

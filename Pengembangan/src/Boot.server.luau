@@ -10,6 +10,31 @@ local queue,playing,matches,limits={},{},{},{}
 local function send(p,...)
  if p.Parent==players then bus:FireClient(p,...) end
 end
+local gym=require(script.Parent:WaitForChild("GymService"))(players,send,club.gym)
+local passId=club.cornerVIP.passId
+local marketplace=passId>0 and (game.GameId or 0)>0 and game:GetService("MarketplaceService")
+local vipAccess={}
+local function checkCornerPass(p)
+ if not marketplace then return end
+ if vipAccess[p]=="owned" or vipAccess[p]=="checking" then return end
+ vipAccess[p]="checking"
+ task.spawn(function()
+  local ok,ownership=pcall(function() return marketplace:GetPassOwnershipAsync(p,passId) end)
+  if p.Parent~=players then return end
+  local status="error"
+  if ok and ownership then status=ownership.Owned and "owned" or "locked" end
+  vipAccess[p]=status
+  send(p,"cornerVIP",status)
+ end)
+end
+if marketplace then
+ players.PlayerAdded:Connect(checkCornerPass)
+ for _,p in ipairs(players:GetPlayers()) do checkCornerPass(p) end
+ players.PlayerRemoving:Connect(function(p) vipAccess[p]=nil end)
+ marketplace.PromptGamePassPurchaseFinished:Connect(function(p,id,purchased)
+  if id==passId and purchased and p.Parent==players then checkCornerPass(p) end
+ end)
+end
 -- Server-owned online records. The unpublished place runs in session mode.
 local records={}
 local store
@@ -84,20 +109,23 @@ if players.PlayerAdded then
 end
 local function release(g)
  matches[g]=nil
- playing[g.a],playing[g.b]=nil,nil
+ playing[g.a]=nil
+ if g.b then playing[g.b]=nil end
 end
 local function leave(p)
  queue[p]=nil
  local g=playing[p]
  if g then
   release(g)
-  send(g.a==p and g.b or g.a,"left")
+  if g.b then send(g.a==p and g.b or g.a,"left") end
  end
 end
 players.PlayerRemoving:Connect(function(p) leave(p) limits[p]=nil save(p) records[p]=nil end)
-local function join(p,id,code,gear)
+local function join(p,id,code,gear,formatId,vipSet)
  if playing[p] or type(id)~="number" or not club.people[id] then return end
  if type(code)~="string" or #code>21 then return end
+ local format=M.format(formatId).id
+ local cornerSet=club.cornerSet(vipAccess[p]=="owned",vipSet)
  if records[p] and not records[p].ready then send(p,"status","Rekor sedang dimuat, coba lagi.") return end
  queue[p]=nil
  local opponent
@@ -109,23 +137,45 @@ local function join(p,id,code,gear)
   code="@"..math.min(p.UserId,opponent.UserId)..":"..math.max(p.UserId,opponent.UserId)
  elseif #code>0 and (#code~=4 or not code:match("^%d+$")) then return end
  for rival,w in pairs(queue) do
-  if w.code==code and rival.Parent==players then
+  if w.code==code and w.format==format and rival.Parent==players then
    queue[rival]=nil
-   local g={a=rival,b=p,state=M.new(),one={},two={},clock={time=0,bank=0,pause=0},delta=0}
+   local g={a=rival,b=p,state=M.new(format),one={},two={},clock={time=0,bank=0,pause=0},delta=0}
+   club.applyFighter(g.state.a,w.id)
+   club.applyFighter(g.state.b,id)
+   club.gymBoost(g.state.a,gym.levels(rival))
+   club.gymBoost(g.state.b,gym.levels(p))
    g.state.wait=4
    playing[p],playing[rival],matches[g]=g,g,true
-   send(rival,"paired",id,club.sanitize(id,gear))
-   send(p,"paired",w.id,w.look)
+   send(rival,"paired",id,club.sanitize(id,gear),format,cornerSet)
+   send(p,"paired",w.id,w.look,format,w.cornerSet)
    return
   end
  end
- queue[p]={id=id,code=code,look=club.sanitize(id,gear)}
+ queue[p]={id=id,code=code,look=club.sanitize(id,gear),format=format,cornerSet=cornerSet}
  if opponent then
-  send(opponent,"challenge",p.Name)
+  send(opponent,"challenge",p.Name,format)
   send(p,"status","Menunggu @"..opponent.Name)
  else send(p,"waiting") end
 end
-bus.OnServerEvent:Connect(function(p,action,key,guard,dir)
+local function joinRagdoll(p,id,formatId)
+ if playing[p] or type(id)~="number" or not club.people[id] then return end
+ local wins=gym.ragdollWins(p)
+ if wins==nil then
+  gym.request(p,"gymStatus")
+  send(p,"ragdollStatus","Progres Gym sedang dimuat atau disimpan. Pilih format lagi sebentar lagi.")
+  return
+ end
+ queue[p]=nil
+ gym.request(p,"gymExit")
+ local state=M.ragdoll(formatId,wins)
+ club.applyFighter(state.a,id)
+ club.gymBoost(state.a,gym.levels(p))
+ state.wait=4
+ local g={a=p,state=state,one={},two={},clock={time=0,bank=0,pause=0},delta=0}
+ playing[p],matches[g]=g,true
+ send(p,"ragdoll",state.format,wins+1)
+end
+bus.OnServerEvent:Connect(function(p,action,key,guard,dir,format,vipSet)
  if action=="leave" then leave(p) return end
  local now=os.clock()
  local limit=limits[p] or {time=now,count=0}
@@ -138,11 +188,21 @@ bus.OnServerEvent:Connect(function(p,action,key,guard,dir)
   elseif r then r.requested=true end
   return
  end
- if action=="find" then join(p,key,guard,dir) return end
+ if action=="cornerVIP" then
+  local status=vipAccess[p]
+  if status=="owned" or status=="locked" then send(p,"cornerVIP",status) else checkCornerPass(p) end
+  return
+ end
+ if action=="gymStatus" or action=="gymExit" or action=="gymStart" or action=="gymTrain" then
+  if action=="gymStatus" or action=="gymExit" or (not queue[p] and not playing[p]) then gym.request(p,action,key) end
+  return
+ end
+ if action=="find" then join(p,key,guard,dir,format,vipSet) return end
+ if action=="ragdoll" then joinRagdoll(p,key,guard) return end
  local g=playing[p]
  if not g or action~="input" then return end
  local input=p==g.a and g.one or g.two
- if type(key)=="string" and M.moves[key] and g.state.wait<=0 then input.key=key end
+ if type(key)=="string" and M.allows(g.state.format,key) and g.state.wait<=0 then input.key=key end
  input.guard=guard=="low" and "low" or guard==true
  input.dir=(dir==-1 or dir==1 or dir==0) and dir or nil
 end)
@@ -153,7 +213,7 @@ game:GetService("RunService").Heartbeat:Connect(function(dt)
   local prev=s.impact
   Motion.tick(g.clock,dt,function()
    local old=s.impact
-   M.step(s,1/60,g.one.key,g.one.guard,g.one.dir,g.two)
+   M.step(s,1/60,g.one.key,g.one.guard,g.one.dir,g.b and g.two or nil)
    g.one.key,g.two.key=nil,nil
    if s.impact and old~=s.impact then return s.impact.pause end
    return nil
@@ -162,12 +222,18 @@ game:GetService("RunService").Heartbeat:Connect(function(dt)
   if g.delta>=1/30 or prev~=s.impact or s.result then
    g.delta=0
    send(g.a,"frame",M.snap(s,false))
-   send(g.b,"frame",M.snap(s,true))
+   if g.b then send(g.b,"frame",M.snap(s,true)) end
   end
   if s.result then
    release(g)
-   result(g.a,s.winner==s.a,s.winner==nil)
-   result(g.b,s.winner==s.b,s.winner==nil)
+   if g.b then
+    gym.completeMatch(g.a)
+    gym.completeMatch(g.b)
+    result(g.a,s.winner==s.a,s.winner==nil)
+    result(g.b,s.winner==s.b,s.winner==nil)
+   else
+    gym.completeMatch(g.a,true,s.winner==s.a)
+   end
   end
  end
 end)

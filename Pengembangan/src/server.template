@@ -1,5 +1,10 @@
 -- Drive the shipping server callback with fake players and a fixed heartbeat.
-local function signal() return {Connect=function(s,f) s.fire=f end} end
+local function signal()
+ local handlers={}
+ return {Connect=function(_,f) table.insert(handlers,f) end,fire=function(...)
+  for _,f in ipairs(handlers) do f(...) end
+ end}
+end
 local players={PlayerRemoving=signal()}
 local function instance() return {Parent=players} end
 local a,b,c=instance(),instance(),instance()
@@ -14,9 +19,13 @@ function bus:FireClient(p,kind,data)
 end
 local beat=signal()
 local location={WaitForChild=function(_,k)return k end}
+local script={Parent=location}
 local services={Players=players,StarterPlayer={WaitForChild=function()return location end},ReplicatedStorage={},RunService={Heartbeat=beat}}
 local game={GetService=function(_,k)return assert(services[k]) end}
 local modules={Motion=require("./Motion"),Bout=require("./Bout"),Club=require("./Club")}
+modules.GymService=(function()
+-- GYM SERVER
+end)()
 local function require(k) return assert(modules[k]) end
 do
 -- SERVER

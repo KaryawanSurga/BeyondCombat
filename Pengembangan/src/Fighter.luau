@@ -17,6 +17,12 @@ end
 local storage=game:GetService("ReplicatedStorage")
 local anatomy=storage.FindFirstChild and storage:FindFirstChild("CombatAnatomy")
 local facing=rot(0,math.pi/2,0)
+local customGear={
+ pariz={name="PARIZ",belt="A5BEC4",badge="E7ECED",ink="17272C"},
+ celloz={name="CELLOZ",belt="334B44",badge="CED9CC",ink="17332A"},
+ kkghe={name="KKGHE",belt="73502A",badge="E9B85A",ink="322317"},
+ kkunce={name="KKUNCE",belt="45305C",badge="C8A5E1",ink="2C193D"},
+}
 local function create(scene,team,skin,side,ref)
  local rig=Instance.new("Model",scene)
  rig.Name=ref and "Wasit" or side==1 and "Raka" or "Bagas"
@@ -25,6 +31,9 @@ local function create(scene,team,skin,side,ref)
  local brow=2
  local built=1
  local braids=false
+ local variant
+ local kit
+ local weave,inkMarks={},{}
  local cloth=side==1 and "21212A" or "154DA9"
  local edge=side==1 and "C5102C" or "F7E9CE"
  local shade=side==1 and "C47750" or "AC6842"
@@ -153,7 +162,63 @@ local function create(scene,team,skin,side,ref)
   end
  end
  local cut=.42
- local function style(gloves,shorts,color,height,tone,beard,angle,iris,jaw,build,id,wrap,trim,muscle)
+ local function detail(name,x,y,z,color)
+  add(name,x,y,z,color,"box")
+  local part=p[name]
+  part.CastShadow=false
+  return part
+ end
+ local function makeBadge()
+  local badge=detail("FighterWaistBadge",.035,.148,.55,"E7ECED")
+  local sign=Instance.new("SurfaceGui",badge)
+  sign.Face=Enum.NormalId.Right
+  sign.CanvasSize=Vector2.new(220,60)
+  local brand=Instance.new("TextLabel",sign)
+  brand.BackgroundTransparency=1
+  brand.Size=UDim2.fromScale(1,1)
+  brand.Font=Enum.Font.GothamBlack
+  brand.TextScaled=true
+  return sign,brand
+ end
+ local function makeWeave()
+  for _,i in ipairs({-1,1}) do
+   weave[i]={}
+   for row=1,3 do
+    weave[i][row]={}
+    for _,edge in ipairs({-1,1}) do
+     weave[i][row][edge]=detail("ParizWeave"..i.."_"..row.."_"..edge,.026,.016,.193,"214A50")
+    end
+   end
+  end
+ end
+ local badgeGui,badgeText
+ local function style(gloves,shorts,color,height,tone,beard,angle,iris,jaw,build,id,wrap,trim,muscle,design,cornerVIP)
+  variant=design
+  kit=customGear[variant]
+  local pariz=variant=="pariz"
+  local cropped=variant=="celloz" or variant=="kkunce"
+  if kit and not badgeGui then badgeGui,badgeText=makeBadge() end
+  if badgeGui then
+   badgeGui.Enabled=kit~=nil
+   p.FighterWaistBadge.Transparency=kit and 0 or 1
+   if kit then
+    p.FighterWaistBadge.Color=rgb(kit.badge)
+    badgeText.Text=kit.name
+    badgeText.TextColor3=rgb(kit.ink)
+   end
+  end
+  if pariz and not weave[1] then makeWeave() end
+  for _,rows in pairs(weave) do
+   for _,row in ipairs(rows) do
+    for _,part in pairs(row) do part.Transparency=pariz and 0 or 1 end
+   end
+  end
+  if variant=="kkunce" and #inkMarks==0 then
+   for i=1,4 do
+    inkMarks[i]=detail("KkunceArmMark"..i,.031,.053,.21,"42303A")
+   end
+  end
+  for _,part in ipairs(inkMarks) do part.Transparency=variant=="kkunce" and .16 or 1 end
   braids=id==2 or id==5
   brow=angle or 2
   built=1+((build or 2)-2)*.088
@@ -180,17 +245,22 @@ local function create(scene,team,skin,side,ref)
    p["pec"..i].Size=v(.354,.515,.704*built)
   end
   p.shorts.Color=rgb(shorts)
-  p.belt.Color=rgb("171821")
+  p.belt.Color=rgb(kit and kit.belt or "171821")
   rig.Name="Fighter_"..tostring(id)
   p.fade.Color=rgb(color)
   p.hair.Color=rgb(color)
   cut=height*.76
   p.hair.Size=v(.948,.235+cut*.42,sculpt and .811 or .938)
-  if sculpt then p.fade.Size=v(.886,.308,.783) end
+  if pariz then p.hair.Size=v(.895,.214+cut*.2,sculpt and .775 or .855) end
+  if cropped then p.hair.Size=v(.89,.195+cut*.19,sculpt and .785 or .878) end
+  if variant=="kkghe" then p.hair.Size=v(.906,.23+cut*.35,sculpt and .744 or .84) end
+  p.fade.Size=sculpt and v(.886,(pariz or cropped) and .22 or .308,.783) or v(.934,(pariz or cropped) and .252 or .34,.894)
   for j=-3,3 do
    local lock=p["lock"..j]
    lock.Color=rgb(color)
-   lock.Size=v(braids and .858 or .47,.076+height*(braids and .19 or .39),braids and .121 or .203)
+   lock.Transparency=cropped and 1 or 0
+   lock.Size=pariz and v(.49,.064+height*.24,.165) or v(braids and .858 or .47,.076+height*(braids and .19 or .39),braids and .121 or .203)
+   if variant=="kkghe" then lock.Size=v(.29,.175+height*.25,.204) end
    p["tail"..j].Color=rgb(color)
    p["tail"..j].Transparency=braids and height>.31 and 0 or 1
   end
@@ -198,18 +268,25 @@ local function create(scene,team,skin,side,ref)
    for _,id in ipairs({"glove","thumb","grip"}) do p[id..i].Color=rgb(gloves) end
    p["legwear"..i].Color=rgb(shorts)
    p["panel"..i].Color=rgb(gloves)
+   p["panel"..i].Transparency=pariz and 1 or 0
    p["stripe"..i].Color=rgb(gloves)
    p["gold"..i].Color=rgb(trim or "E8D4AA")
+   p["gold"..i].Transparency=pariz and 1 or 0
+   local lightGloves=pariz or variant=="kkunce"
+   p["glove"..i].Size=lightGloves and v(.552,.594,.52) or v(.596,.65,.57)
+   p["thumb"..i].Size=lightGloves and v(.275,.322,.248) or v(.333,.392,.295)
    p["wrap"..i].Color=rgb(wrap or "FFF3DE")
    for n=1,3 do p["ab"..i..n].Size=v(.105+.03*(muscle or 2),.218,.311*built) end
   end
   if mma then
-   mma:enable(id==1,p,gloves,shorts,tone,color,wrap,trim,built,muscle,jaw)
+   mma:enable(id==1,p,gloves,shorts,tone,color,wrap,trim,built,muscle,jaw,cornerVIP)
   elseif not ref then
    fallback=id==1
    for _,i in ipairs({-1,1}) do
-    p["glove"..i].Size=fallback and v(.49,.48,.42) or v(.596,.65,.57)
-    p["thumb"..i].Size=fallback and v(.205,.265,.208) or v(.333,.392,.295)
+    if fallback then
+     p["glove"..i].Size=v(.49,.48,.42)
+     p["thumb"..i].Size=v(.205,.265,.208)
+    end
     for n=1,4 do p["finger"..i.."_"..n].Transparency=fallback and 0 or 1 end
    end
   end
@@ -222,6 +299,7 @@ local function create(scene,team,skin,side,ref)
  end
  -- Fit the same sculpted shell over either gameplay joints or MotionLab landmarks.
  local function pose(s,f,t,shot,sample)
+  local pariz=variant=="pariz"
   local ext,load=Motion.attack(moves[f.action],f.lock,f.action)
   local hook=f.action=="H"
   local upper=f.action=="Y"
@@ -230,6 +308,7 @@ local function create(scene,team,skin,side,ref)
   local cross=f.action=="U" or upper
   local jab=(f.action=="J" or cross or hook or body) and ext or 0
   local kick=(f.action=="K" or f.action=="I" or f.action=="O") and ext or 0
+  local kneeStrike=f.action=="N" and ext or 0
   local grab=f.action=="L" and ext or 0
   local fall=0
   local down=not shot and ((s.ground>0 and s.top~=f) or f.hp==0)
@@ -262,6 +341,7 @@ local function create(scene,team,skin,side,ref)
   hip+=v(-.23*dodge,-.25*dodge-(upper and .22*load or 0)-(body and .19*jab or 0),.23*dodge)
   if seated then hip=v(0,1.21,0) end
   if kick>0 then hip+=v(.77*kick,.097*kick,.16*kick) end
+  if kneeStrike>0 then hip+=v(.58*kneeStrike,.08*kneeStrike,.06*kneeStrike) end
   if top then hip=v(0,1.63,0) end
   local lean=top and .52 or .161-.31*dodge+jab*.144+grab*.63-kick*.48-.24*load-.42*recoil+.85*bodyHit
   local rest=shot and shot.rest
@@ -269,7 +349,7 @@ local function create(scene,team,skin,side,ref)
   if rest then lean=seated and .34 or .03 end
   if down then lean=.035+.16*math.sin(math.pi*fall) end
   -- Close striking distance with a step and hip drive instead of stretching the arms.
-  local athlete=mma and mma.active
+  local athlete=kit~=nil or (mma and mma.active)
   local attackStep=0
   if athlete and not down and not top and not rest and not sample then
    local gap=distance+spacing*2
@@ -295,17 +375,24 @@ local function create(scene,team,skin,side,ref)
   p.neck.CFrame=torso*cf(.04,1.755,0)
   p.shorts.CFrame=waist*cf(0,-.025,0)
   p.belt.CFrame=waist*cf(0,.312,0)
+  if kit then p.FighterWaistBadge.CFrame=p.belt.CFrame*cf(.56,.008,0) end
   p.head.CFrame=sculpt and face*cf(.045,.005,0)*facing or face
   p.jaw.CFrame=face*cf(.107,-.298,0)
   p.beard.CFrame=face*cf(.093,-.351,0)*rot(0,0,.09)
   p.hair.CFrame=face*cf(-.027,.24+cut*.195,0)
+  if variant=="celloz" then p.hair.CFrame=face*cf(-.051,.338+cut*.11,0) end
+  if variant=="kkunce" then p.hair.CFrame=face*cf(.004,.357+cut*.13,0)*rot(0,0,-.09) end
   p.nose.CFrame=face*cf(.48,-.075,0)*rot(0,0,.32)
   p.bridge.CFrame=face*cf(.443,.032,0)*rot(0,0,.18)
   p.fade.CFrame=face*cf(-.074,.287,0)*rot(0,0,.181)
   p.mouth.CFrame=face*cf(.462,-.234,0)
   for j=-3,3 do
    local h=math.abs(j)
-   if not braids then
+   if pariz then
+    p["lock"..j].CFrame=face*cf(.094-.024*j,.351+cut*.3-h*h*.008,.086*j)*rot(0,.48-j*.025,.19-j*.035)
+   elseif variant=="kkghe" then
+    p["lock"..j].CFrame=face*cf(.14+.07*math.cos(j*2),.405+cut*.24-.024*h,.088*j)*rot(0,.26*j,.35*math.sin(j))
+   elseif not braids then
     p["lock"..j].CFrame=face*cf(.212-.022*h,.288+cut*.41-h*h*.012+.039*math.cos(j*5),.097*j)*rot(0,-.12*j,.25+.32*math.sin(j))
    else
     p["lock"..j].CFrame=face*cf(-.023,.379+cut*.34-h*h*.018,.099*j)*rot(0,0,.18)
@@ -359,6 +446,15 @@ local function create(scene,team,skin,side,ref)
     foot=plant*(1-k)+foot*k
     local bend=.36+.13*load+.52*math.sin(k*math.pi)
     knee=hip*.54+foot*.46+v(bend*(1-k),.01+.15*k,.17*i)
+   end
+   if kneeStrike>0 and not down and not top and not rest then
+    if i==1 then
+     foot=foot:Lerp(hip+v(.29,-.71,.36),kneeStrike)
+     knee=knee:Lerp(hip+v(1.06,.14,.43),kneeStrike)
+    else
+     foot=foot:Lerp(v(hip.X-.45,.195,-.46),kneeStrike)
+     knee=knee:Lerp((hip+foot)/2+v(.25,.02,-.23),kneeStrike)
+    end
    end
    local thigh=hip+v(0,0,.31*i)
    local reach=i==(cross and side or -side) and jab or 0
@@ -439,6 +535,14 @@ local function create(scene,team,skin,side,ref)
    local legwear=link("legwear"..i,thigh,hem,zAxis,.239)
    local seamLength=p["legwear"..i].Size.Y
    p["stripe"..i].CFrame=legwear*cf(0,-seamLength*.47,0)
+   if pariz then
+    for row=1,3 do
+     for _,edge in ipairs({-1,1}) do
+      local mark=weave[i][row][edge]
+      mark.CFrame=legwear*cf(.392-row*.012,seamLength*(-.44+row*.21),edge*.085)*rot(edge*.43,-edge*.30,0)
+     end
+    end
+   end
    for _,name in ipairs({"panel","gold"}) do
     local patch=p[name..i]
     patch.Size=v(patch.Size.X,seamLength*.9,patch.Size.Z)
@@ -457,7 +561,14 @@ local function create(scene,team,skin,side,ref)
    end
    p["shoulder"..i].CFrame=cf(shoulder)
    p["elbow"..i].CFrame=cf(elbow)
-   link("arm"..i,shoulder,elbow,zAxis,.207)
+   local arm=link("arm"..i,shoulder,elbow,zAxis,.207)
+   if variant=="kkunce" and i==1 then
+    local length=p["arm"..i].Size.Y
+    for n,part in ipairs(inkMarks) do
+     local y=length*(.28-.13*(n-1))
+     part.CFrame=arm*cf(.237*built,y,.035*(n%2))*rot(n%2==0 and -.46 or .46,-.12,0)
+    end
+   end
    local fore=link("wrist"..i,elbow,hand,zAxis,.126)
    local function band(name,t) p[name..i].CFrame=cf(elbow:Lerp(hand,t))*fore.Rotation end
    band("glove",1)

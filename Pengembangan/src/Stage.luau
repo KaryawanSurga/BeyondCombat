@@ -41,6 +41,15 @@ return function(block,lighting,switch)
   bands[j]=a
  end
  local tether=box(bag,"52515A",0,0,0,.08,4,.08)
+ local gym=group("BeyondGym")
+ box(gym,"181C25",0,3.15,-6.4,15,6.3,.48)
+ box(gym,"252C39",0,.085,.2,12,.16,7.4)
+ box(gym,"303D4F",0,.177,.2,11.2,.028,6.68)
+ for i=-1,1 do
+  box(gym,"3C8792",i*3.6,.199,.2,.08,.013,5.4,true)
+  box(gym,"2D3848",i*4.2,3.3,-6.08,.16,6,.13)
+ end
+ box(gym,"5CAEB9",0,4.87,-6.094,10,.075,.14,true)
  local sets={}
  local function build(n)
   local set=group("Venue"..n)
@@ -96,7 +105,8 @@ return function(block,lighting,switch)
    for _,p in ipairs(rails) do p.Color=Color3.fromHex(phase=="red" and "FF1431" or "3289FF") end
   end
   seat.Parent=phase=="rest" and workspace or nil
-  bag.Parent=phase=="guide" and workspace or nil
+  gym.Parent=phase=="gym" and workspace or nil
+  bag.Parent=(phase=="guide" or phase=="gym") and workspace or nil
  end
  local function train(x,a)
   local frame=cf(x,4.86,0)*ang(0,0,a)*cf(0,-2.32,0)

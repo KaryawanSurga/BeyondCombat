@@ -144,7 +144,7 @@ local function tint(hex,ref)
  end
  return out
 end
-function Skin:enable(active,parts,gloves,shorts,tone,hair,wrap,trim,built,muscle,jaw)
+function Skin:enable(active,parts,gloves,shorts,tone,hair,wrap,trim,built,muscle,jaw,cornerVIP)
  if self.active~=active then
   self.active=active
   for name,p in pairs(parts) do
@@ -162,6 +162,8 @@ function Skin:enable(active,parts,gloves,shorts,tone,hair,wrap,trim,built,muscle
   palette[6]=shorts=="101522" and "FFFFFF" or tint(shorts,"BF2020")
   palette[7]=tint(hair,"17151F")
   palette[8]=tint(skin,"CA8057")
+ elseif cornerVIP then
+  palette[6]=shorts
  end
  for _,m in ipairs(self.materials) do
   self.mesh:SetColor(m[1],Color3.fromHex(palette[m[2]] or m[3]))

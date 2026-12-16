@@ -29,6 +29,7 @@ return function(ui,p,hero,rival,wing,M,stage,api)
  local go=api.go
  local menu={angle=0,zoom=0,preview="J",previewTime=0,focus=1}
  local refresh={}
+ local invite
  local function heading(parent,title)
   panel(parent,0,0,.012,1,red)
   text(parent,"B E Y O N D   C O M B A T     /     J K T",.061,.04,.89,.042,muted,14,left)
@@ -59,6 +60,9 @@ return function(ui,p,hero,rival,wing,M,stage,api)
  local canvas,bright,edge="090A10","F31334","686973"
  local art={Sport="95922128511087",Cup="124736612538607",World="109933424721505",Settings="134270828332301",Coin="89646213842731",Location="115956759615423",Search="81517476897004"}
  local portraits={"85680587200808","135636760872079","86059320386736","71450564501963","117886073536754","81570256985049"}
+ local function portraitAsset(id)
+  return id and "rbxassetid://"..id or ""
+ end
  local function image(parent,id,x,y,w,h)
   local obj=Instance.new("ImageLabel",parent)
   obj.Name="Artwork"
@@ -67,7 +71,7 @@ return function(ui,p,hero,rival,wing,M,stage,api)
   obj.Size=scale(w,h)
   obj.Position=scale(x,y)
   obj.ScaleType=Enum.ScaleType.Fit
-  obj.Image="rbxassetid://"..id
+  obj.Image=portraitAsset(id)
   return obj
  end
  local function typeface(label)
@@ -224,18 +228,56 @@ return function(ui,p,hero,rival,wing,M,stage,api)
  local headline=panel(home,0,0,1,1,canvas,1)
  local firstWord=line(headline,"MALAM",0,0,.94,.546,white,185)
  local lastWord=line(headline,"TANDING",0,.456,1,.544,bright,185)
- local play=action(home,"Start","TANDING SEKARANG",nil,true,function() api.start() end)
+ local play=action(home,"Start","TANDING SEKARANG",nil,true,function() api.lobby("solo") end)
  local main={}
  for i,opt in ipairs({{"Roster","PILIH PETARUNG","Sport","roster"},{"Career","KARIER","Cup","career"},{"Online","ONLINE","World","online"}}) do
-  main[i]=action(home,opt[1],opt[2],opt[3],false,function() go(opt[4]) end)
+  main[i]=action(home,opt[1],opt[2],opt[3],false,function()
+   if opt[4]=="online" then api.lobby("online") else go(opt[4]) end
+  end)
  end
+ local lobby=page("lobby")
+ sweep(panel(lobby,0,0,1,1,"090A10",.06),.02,.27)
+ local lobbyMark=slashes(lobby)
+ local lobbyHeading=line(lobby,"LOBBY PERTARUNGAN",0,0,1,1,white,74)
+ local lobbyPrompt=line(lobby,"",0,0,1,1,gold,24)
+ local formatCards={}
+ local formatColors={"E74B55","E8B65B","43B2C6","A784DB","A1A9B7"}
+ for i,format in ipairs(M.formats) do
+  local card=hit(lobby,"Format_"..format.id,0,0,1,1,function() api.chooseFormat(format.id) end)
+  card.Selectable=true
+  local border=blade(card,0,0,1,1,"565967")
+  local fill=blade(card,.004,.021,.992,.958,"151722")
+  panel(card,.06,.21,.012,.57,formatColors[i])
+  line(card,format.name,.105,.105,.826,.44,white,39)
+  line(card,format.detail,.105,.565,.826,.275,muted,18)
+  if card.MouseEnter then
+   local function highlight() border(formatColors[i]) fill("242838") end
+   local function unhighlight() border("565967") fill("151722") end
+   card.MouseEnter:Connect(highlight)
+   card.MouseLeave:Connect(unhighlight)
+   card.SelectionGained:Connect(highlight)
+   card.SelectionLost:Connect(unhighlight)
+  end
+  formatCards[i]=card
+ end
+ local lobbyBack=action(lobby,"LobbyBack","KEMBALI",nil,false,api.lobbyBack)
+ refresh.lobby=function()
+  local mode=api.lobbyContext()
+  local context=mode=="online" and "ONLINE" or mode=="career" and "KARIER" or mode=="ragdoll" and "RAGDOLL" or "SOLO"
+  lobbyPrompt.Text=bold(context.."   /   PILIH FORMAT LAGA")
+  if mode=="online" and invite then
+   lobbyPrompt.Text=bold("TANTANGAN @"..invite.name.."   /   "..M.format(invite.format).name)
+  end
+ end
+ function menu.lobbyStatus(message) lobbyPrompt.Text=message end
  local footer=panel(home,0,0,1,1,canvas,1)
  footer.Name="Footer"
- for i,opt in ipairs({{"Practice","LATIHAN"},{"Outfit","TOKO","shop"},{"More","LAINNYA","more"}}) do
-  local b=hit(footer,opt[1],(i-1)*.345,0,.31,1)
+ for i,opt in ipairs({{"Gym","GYM","gym"},{"Practice","DEMO"},{"Outfit","TOKO","shop"},{"More","LAINNYA","more"}}) do
+  local b=hit(footer,opt[1],(i-1)*.253,0,.231,1)
   line(b,opt[2],.04,.15,.92,.70,white,29,Enum.TextXAlignment.Center)
-  if i<3 then panel(footer,.325+(i-1)*.345,.34,.006,.32,bright).Rotation=18 end
-  if opt[3] then b.Activated:Connect(function() go(opt[3]) end) else menu.lab=b end
+  if i<4 then panel(footer,.24+(i-1)*.253,.34,.006,.32,bright).Rotation=18 end
+  if opt[3]=="gym" then b.Activated:Connect(function() api.openGym("home") end)
+  elseif opt[3] then b.Activated:Connect(function() go(opt[3]) end) else menu.lab=b end
  end
  local tag=hit(home,"Style",0,0,1,1,function() go("style") end)
  blade(tag,0,0,1,1,"393842")
@@ -268,7 +310,7 @@ return function(ui,p,hero,rival,wing,M,stage,api)
   C.dress(hero,p.id,p)
   stage.venue(p.venue)
   local person=C.people[p.id]
-  portrait.Image="rbxassetid://"..portraits[p.id]
+  portrait.Image=portraitAsset(portraits[p.id])
   coins.Text=bold(tostring(p.coins))
   record.Text="LV "..(math.floor(p.xp/150)+1).."     /     "..p.wins.." M   "..p.losses.." K   "..p.draws.." S"
   heroName.Text=bold(person[1])
@@ -301,6 +343,7 @@ return function(ui,p,hero,rival,wing,M,stage,api)
  panel(info,.05,.258,.9,.008,gold,.14)
  local full=line(info,"",.05,.279,.9,.377,white,71)
  local styleLabel=line(info,"",.574,.038,.377,.201,gold,29,right)
+ local signature=line(info,"",.05,.55,.9,.106,"70DBD2",22)
  local numbers={}
  panel(info,.05,.682,.90,.005,edge,.3)
  for j,key in ipairs({"USIA","TINGGI","JANGKAUAN"}) do
@@ -310,15 +353,44 @@ return function(ui,p,hero,rival,wing,M,stage,api)
   numbers[j]=line(info,"",x,.822,.27,.154,white,24)
  end
  local cards={}
+ local columns=3
+ local columnStep,cardWidth=.341,.318
+ local rowStep=1.03/math.ceil((#C.people+1)/columns)
+ local cardHeight=rowStep-.03
+ local teaser=panel(grid,(#C.people%columns)*columnStep,math.floor(#C.people/columns)*rowStep,cardWidth,cardHeight,"515362")
+ teaser.Name="ComingSun"
+ local shadow=panel(teaser,.012,.012,.976,.976,"3A344D")
+ shadow.ClipsDescendants=true
+ local halo=panel(shadow,.5,.42,.65,.9,"676078",.18)
+ halo.AnchorPoint=Vector2.new(.5,.5)
+ Instance.new("UICorner",halo).CornerRadius=UDim.new(1,0)
+ Instance.new("UIAspectRatioConstraint",halo).AspectRatio=1
+ local silhouette=panel(shadow,.20,.04,.60,.84,"0C0B13",1)
+ Instance.new("UIAspectRatioConstraint",silhouette).AspectRatio=1
+ local function contour(x,y,w,h,tilt)
+  local piece=panel(silhouette,x,y,w,h,"101019")
+  piece.Rotation=tilt or 0
+  Instance.new("UICorner",piece).CornerRadius=UDim.new(.44,0)
+ end
+ contour(.34,.1,.31,.37,-8)
+ contour(.39,.36,.2,.29)
+ contour(.17,.47,.64,.58,-6)
+ contour(.11,.54,.24,.42,17)
+ contour(.68,.47,.22,.4,-16)
+ contour(.20,.44,.23,.27,-19)
+ contour(.66,.31,.23,.28,14)
+ local teaserLabel=panel(shadow,0,.73,1,.27,"171421")
+ line(teaserLabel,"COMINGSOON",.065,.04,.87,.91,"E8E0F3",30,Enum.TextXAlignment.Center)
  local function filter()
   local query=string.upper(search.Text):match("^%s*(.-)%s*$")
+  teaser.Visible=query==""
   local count=0
   for i,f in ipairs(C.people) do
    local card=cards[i]
    local b=card.button
    b.Visible=string.find(f[1].." "..f[2].." "..f[7],query,1,true)~=nil
    if b.Visible then
-    b.Position=scale((count%3)*.341,math.floor(count/3)*.515)
+    b.Position=scale((count%columns)*columnStep,math.floor(count/columns)*rowStep)
     count+=1
    end
    local selected=i==menu.focus
@@ -334,8 +406,11 @@ return function(ui,p,hero,rival,wing,M,stage,api)
   menu.focus=i
   C.dress(hero,i,p)
   local f=C.people[i]
-  preview.Image="rbxassetid://"..portraits[i]
+  preview.Image=portraitAsset(portraits[i])
   full.Text=bold(f[1])
+  full.Size=scale(.9,f.signature and .267 or .377)
+  signature.Visible=f.signature~=nil
+  if f.signature then signature.Text=bold(f.signature.."   /   "..f.signatureDetail) end
   cityLabel.Text=bold(f[2])
   styleLabel.Text=bold(f[7].."   /   70 KG")
   numbers[1].Text=bold(f[3].." TH")
@@ -345,9 +420,9 @@ return function(ui,p,hero,rival,wing,M,stage,api)
   filter()
  end
  for i,f in ipairs(C.people) do
-  local b=hit(grid,"Select"..i,0,0,.318,.485,function() pick(i) end)
+  local b=hit(grid,"Select"..i,0,0,cardWidth,cardHeight,function() pick(i) end)
   local rim=panel(b,0,0,1,1,edge)
-  local mask=panel(b,.012,.012,.976,.976,canvas)
+  local mask=panel(b,.012,.012,.976,.976,f.card or canvas)
   mask.ClipsDescendants=true
   local initials=line(mask,f[1]:match("^%S+"),.09,.24,.82,.28,white,32,Enum.TextXAlignment.Center)
   local pic=image(mask,portraits[i],0,0,1,1)
@@ -387,6 +462,128 @@ return function(ui,p,hero,rival,wing,M,stage,api)
  local cancel=action(roster,"RosterBack","BATAL",nil,false,api.home)
  refresh.roster=function() search.Text="" pick(p.id) end
 
+ local vip=page("vip")
+ local vipPanel=panel(vip,0,0,1,1,"11131D",.04)
+ panel(vipPanel,0,0,1,.009,gold)
+ line(vipPanel,"GAME PASS",.062,.05,.88,.074,gold,23)
+ line(vipPanel,"CORNER VIP",.058,.117,.89,.152,white,60)
+ line(vipPanel,"Dua set untuk semua petarung",.064,.277,.88,.075,muted,23)
+ local previewKey=C.cornerVIP.order[1]
+ local previewCards={}
+ local vipStatus=text(vipPanel,"",.064,.613,.875,.096,white,19,left)
+ vipStatus.TextWrapped=true
+ local function previewVIP(key)
+  previewKey=key
+  C.dress(hero,p.id,p,nil,key)
+  for name,card in pairs(previewCards) do card.BackgroundColor3=rgb(name==key and "53412B" or slate) end
+ end
+ for i,key in ipairs(C.cornerVIP.order) do
+  local kit=C.cornerVIP.sets[key]
+  local card=nav(vipPanel,"VIPPreview_"..key,"",.064+(i-1)*.452,.386,.424,.19,function() previewVIP(key) end)
+  line(card,kit.name,.08,.126,.84,.36,white,27)
+  for j,color in ipairs({kit.gloves,kit.shorts,kit.wrap}) do panel(card,.08+(j-1)*.15,.59,.116,.2,color) end
+  previewCards[key]=card
+ end
+ local vipAction=nav(vipPanel,"VIPAction","",.064,.74,.555,.168,function()
+  if p.vipState=="owned" then
+   p.vipSet=p.vipSet~=previewKey and previewKey or nil
+   if p.vipSet then previewVIP(p.vipSet) else C.dress(hero,p.id,p) end
+   menu.updateVIP()
+  elseif p.vipState=="error" then
+   api.refreshVIP()
+  else api.buyVIP() end
+ end,true)
+ local vipBack=nav(vipPanel,"VIPBack","KEMBALI",.636,.74,.302,.168,function()
+  C.dress(hero,p.id,p)
+  go("shop")
+ end)
+ function menu.updateVIP()
+  local owned=p.vipState=="owned"
+  local available=p.vipState=="locked" and p.vipPrice~=nil
+  vipAction.Visible=owned or available or p.vipState=="error"
+  if owned then
+   vipAction.Text=p.vipSet==previewKey and "LEPAS SET" or "PAKAI SET"
+   vipStatus.Text=p.vipSet and "Dipakai: "..C.cornerVIP.sets[p.vipSet].name or "Kedua set tersedia"
+  elseif p.vipState=="error" then
+   vipAction.Text="CEK ULANG"
+   vipStatus.Text="Kepemilikan belum bisa diperiksa."
+  elseif p.vipState=="checking" or p.vipLoading then
+   vipStatus.Text="Memeriksa Game Pass…"
+  elseif available then
+   vipAction.Text=p.vipPrompt and "MEMBUKA PEMBELIAN…" or "BELI  /  "..p.vipPrice.." ROBUX"
+   vipStatus.Text=p.vipMessage or "Sekali beli untuk membuka kedua set."
+  else
+   vipStatus.Text="Pratinjau tersedia. Penjualan belum dibuka."
+  end
+ end
+ refresh.vip=function()
+  p.vipMessage=nil
+  previewVIP(p.vipSet or C.cornerVIP.order[1])
+  menu.updateVIP()
+  api.refreshVIP()
+ end
+
+ local gym=page("gym")
+ local gymPanel=panel(gym,0,0,1,1,"131822",.04)
+ panel(gymPanel,0,0,1,.008,"5CAEB9")
+ line(gymPanel,"BEYOND GYM",.061,.043,.88,.143,white,55)
+ local gymClock=line(gymPanel,"",.064,.191,.88,.103,"7BE1D4",38)
+ local gymStatus=text(gymPanel,"",.063,.299,.88,.119,muted,18,left)
+ gymStatus.TextWrapped=true
+ local gymCards={}
+ for i,name in ipairs(C.gym.names) do
+  local btn=nav(gymPanel,"GymTrain"..i,"",.061+(i-1)*.299,.437,.274,.235,function()
+   if menu.gymCanTrain and p.gym.levels[i]<C.gym.maxLevel then api.gymRequest("gymTrain",i) end
+  end)
+  line(btn,name,.07,.095,.86,.27,white,28,Enum.TextXAlignment.Center)
+  line(btn,C.gym.drills[i],.07,.41,.86,.24,muted,18,Enum.TextXAlignment.Center)
+  local level=line(btn,"",.07,.708,.86,.22,"7BE1D4",18,Enum.TextXAlignment.Center)
+  gymCards[i]={button=btn,level=level}
+ end
+ local gymMain=nav(gymPanel,"GymStart","MULAI SESI",.061,.761,.266,.166,function()
+  if menu.gymLocked then api.gymLobby("online")
+  else api.gymRequest(p.gym and p.gym.ready and "gymStart" or "gymStatus") end
+ end,true)
+ local gymRagdoll=nav(gymPanel,"GymRagdoll","RAGDOLL",.345,.761,.308,.166,function() api.gymLobby("ragdoll") end)
+ nav(gymPanel,"GymBack","KEMBALI",.675,.761,.263,.166,api.gymBack)
+ local function timeText(seconds)
+  return string.format("%02d:%02d",math.floor(seconds/60),seconds%60)
+ end
+ function menu.gymTick()
+  local s=p.gym
+  local now=s and (s.now+math.floor(os.clock()-(p.gymClock or 0))) or 0
+  local remaining=s and math.max(0,s.endsAt-now) or 0
+  local count=s and s.matches or 0
+  local ragCount=s and s.ragdollMatches or 0
+  local unlocked=count>=C.gym.requiredMatches or ragCount>=C.gym.requiredRagdoll
+  local locked=s and s.ready and s.endsAt>0 and remaining==0 and not unlocked
+  menu.gymLocked=locked
+  local drill=s and s.exercise
+  menu.gymExercise=remaining>0 and drill or nil
+  menu.gymCanTrain=s and s.ready and remaining>=C.gym.drillSeconds and not s.busy and not drill
+  gymClock.Text=remaining>0 and timeText(remaining) or locked and "GYM TERKUNCI" or "SESI 10 MENIT"
+  gymStatus.Text=not s and "Memuat data Gym…" or not s.ready and (s.message or "Memuat data Gym…")
+   or locked and ("Pilih satu jalur: PvP "..count.."/"..C.gym.requiredMatches.." atau Ragdoll "..ragCount.."/"..C.gym.requiredRagdoll..".")
+   or drill and ("Latihan "..C.gym.names[drill].." · "..timeText(math.max(0,s.drillEnds-now)))
+   or s.busy and "Menyimpan progres…"
+   or (remaining==0 and unlocked and "Target laga tercapai. Sesi baru tersedia.")
+   or s.message or (remaining>0 and "Pilih latihan. Set berdurasi 20 detik." or "Waktu tetap berjalan saat kamu keluar dari Gym.")
+  gymMain.Visible=s~=nil and not s.busy and remaining==0
+  gymMain.Text=locked and "MAIN PvP" or s and s.ready and "MULAI SESI" or "MUAT ULANG"
+  gymRagdoll.Visible=s~=nil and s.ready
+  gymRagdoll.Text="RAGDOLL LV "..((s and s.ragdollWins or 0)+1)
+  for i,card in ipairs(gymCards) do
+   local level=s and s.levels[i] or 0
+   card.level.Text=bold(string.format("LV %02d / %02d",level,C.gym.maxLevel))
+   card.button.BackgroundColor3=rgb(menu.gymExercise==i and "2A5960" or menu.gymCanTrain and level<C.gym.maxLevel and "253743" or slate)
+  end
+ end
+ refresh.gym=function()
+  C.dress(hero,p.id,p)
+  menu.gymTick()
+  api.gymRequest("gymStatus")
+ end
+
  -- Use the actual safe area, including on resize and rotation.
  local function layout()
   local size=home.Parent.AbsoluteSize
@@ -394,6 +591,22 @@ return function(ui,p,hero,rival,wing,M,stage,api)
   local w,h=size.X,size.Y
   local tall=w/h<1.12
   local small=not tall and h<560
+  if tall then place(vipPanel,.036,.461,.928,.514)
+  else place(vipPanel,.041,.081,.447,.831) end
+  if tall then place(gymPanel,.036,.47,.928,.502)
+  else place(gymPanel,.041,.081,.458,.831) end
+  place(lobbyMark,.038,.027,tall and .6 or .28,.058)
+  place(lobbyHeading,.043,.095,tall and .91 or .64,.1)
+  place(lobbyPrompt,.045,.185,tall and .9 or .59,.052)
+  for i,card in ipairs(formatCards) do
+   if tall then
+    place(card,.045,.258+(i-1)*.116,.91,.103)
+   else
+    place(card,.043+((i-1)%2)*.304,.258+math.floor((i-1)/2)*.181,.29,.163)
+   end
+  end
+  local lobbyBackHeight=math.max(.087,44/h)
+  place(lobbyBack,.043,.968-lobbyBackHeight,tall and .91 or .232,lobbyBackHeight)
   fitHome(w,h,tall,false)
   fitRoster(w,h,tall,true)
   divider.Rotation=tall and 0 or 5
@@ -458,12 +671,20 @@ return function(ui,p,hero,rival,wing,M,stage,api)
    place(choose,.02,.828,.302,touch)
    place(cancel,.33,.828,.151,touch)
   end
-  local ratio=w*gw*.318/(h*gh*.485)
+  columns=not tall and h<370 and 4 or 3
+  columnStep=1.023/columns
+  cardWidth=columnStep-.023
+  rowStep=1.03/math.ceil((#C.people+1)/columns)
+  cardHeight=rowStep-.03
+  place(teaser,(#C.people%columns)*columnStep,math.floor(#C.people/columns)*rowStep,cardWidth,cardHeight)
+  local ratio=w*gw*cardWidth/(h*gh*cardHeight)
   -- Keep eyes in the top third even on extra-wide displays.
   local width=math.clamp(1.39/ratio,1.06,2.08)
   for _,card in ipairs(cards) do
+   card.button.Size=scale(cardWidth,cardHeight)
    place(card.pic,.5-width*.5,math.min(0,.40-width*ratio*.285),width,width*ratio)
   end
+  filter()
  end
  home.Parent:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
  layout()
@@ -595,7 +816,7 @@ return function(ui,p,hero,rival,wing,M,stage,api)
  end
  for i=1,3 do
   offers[i]={btn=nav(career,"Offer"..i,"",.402,.351+(i-1)*.161,.536,.143,function()
-   api.start(offers[i].id,menu.league)
+   api.lobby("career",offers[i].id,menu.league)
   end)}
  end
  refresh.career=function() season(C.tier(p)) end
@@ -603,7 +824,8 @@ return function(ui,p,hero,rival,wing,M,stage,api)
  local ranks=pageBox("rank","PERINGKAT",.41)
  text(ranks,"SIMULASI LIGA     /     MENANG",.061,.21,.86,.054,gold,16,left)
  local rankRows={}
- for i=1,#C.people do rankRows[i]=text(ranks,"",.065,.285+(i-1)*.092,.864,.077,white,20,left) end
+ local rankStep=math.min(.092,.556/#C.people)
+ for i=1,#C.people do rankRows[i]=text(ranks,"",.065,.285+(i-1)*rankStep,.864,rankStep*.84,white,20,left) end
  refresh.rank=function()
   local data={}
   for i,f in ipairs(C.people) do table.insert(data,{id=i,n=i==p.id and p.wins or f[6]}) end
@@ -656,12 +878,16 @@ return function(ui,p,hero,rival,wing,M,stage,api)
     redraw()
    end)
   end
+  if isShop then
+   nav(box,"GamePassTab","GAME PASS   /   CORNER VIP",.06,.753,.88,.088,function() go("vip") end)
+  end
   refresh[key]=redraw
   back(box,key.."Back")
  end
  shopPage(true)
  shopPage(false)
  local online=pageBox("online","DUEL ONLINE",.412)
+ local onlineFormat=line(online,"",.06,.187,.88,.044,gold,21)
  local state=text(online,"",.062,.231,.872,.092,white,18,left)
  local code=field(online,"PairCode","4 angka atau @username",.06,.54,.88,.097)
  local function find(value)
@@ -674,15 +900,20 @@ return function(ui,p,hero,rival,wing,M,stage,api)
   if code.Text=="" then state.Text="Isi kode atau @username dulu." else find(code.Text) end
  end)
  nav(online,"OnlineBack","BATAL   /   KEMBALI",.06,.866,.88,.091,function() api.leave() api.home() end)
- local invite
- function menu.invite(name,scene)
-  invite=name
-  if scene=="home" then tips.Text=bold("TANTANGAN @"..name.."   /   ONLINE")
-  else state.Text="Tantangan @"..name.."   /   tekan TANTANG" code.Text="@"..name end
+ function menu.invite(name,scene,formatId)
+  local format=M.format(formatId)
+  invite={name=name,format=format.id}
+  if scene=="home" then tips.Text=bold("TANTANGAN @"..name.."   /   "..format.name)
+  elseif scene=="lobby" and api.lobbyContext()=="online" then
+   lobbyPrompt.Text=bold("TANTANGAN @"..name.."   /   "..format.name)
+  elseif scene=="online" and api.format()==format.id then
+   state.Text="Tantangan @"..name.."   /   tekan TANTANG" code.Text="@"..name
+  end
  end
  refresh.online=function()
+  onlineFormat.Text=bold(M.format(api.format()).name)
   state.Text="Pemain satu server   •   Atribut setara"
-  if invite then menu.invite(invite,"online") end
+  if invite and invite.format==api.format() then menu.invite(invite.name,"online",invite.format) end
  end
  function menu.status(str) state.Text=str end
  function menu.refresh(k) if refresh[k] then refresh[k]() end end

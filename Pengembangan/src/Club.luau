@@ -6,16 +6,49 @@ C.people={
  {"ELANG TIMUR","KUPANG",25,181,185,14,"KICKER","874731","241D22",.68,"254995","269FC4"},
  {"DANU PUTRA","BALI",28,175,181,19,"BOXER","D99469","C5A378",.24,"F9EFE5","151420"},
  {"BIMA ARSA","MALANG",23,177,179,9,"GRAPPLER","B4744A","331F1C",.15,"146559","F3E9D8"},
- {"NARA SATRIA","MEDAN",26,180,183,17,"KICKER","A36242","15151A",.45,"362268","E49B28"}
+ {"NARA SATRIA","MEDAN",26,180,183,17,"KICKER","A36242","15151A",.45,"362268","E49B28"},
+ {"PARIZ FERNANDAZ","PESISIR",25,172,176,11,"BOXER","BA794F","181D23",.39,"E7ECED","127E83",
+  variant="pariz",card="145657",look={[6]=0,[7]=1,[9]=2,[10]=1,[11]="24232A",[12]="EEEDE9"},
+  signature="ARUS CEPAT",signatureDetail="JAB &amp; CROSS -2 STAMINA",moveDiscount={J=2,U=2}},
+ {"CELLOZ","KOTA BARAT",24,174,178,10,"KICKER","BD845F","27272C",.16,"676F70","27765B",
+  variant="celloz",card="214D3C",look={[6]=0,[7]=2,[9]=2,[10]=2,[11]="24232A",[12]="EEEDE9"},
+  signature="PIJAK BAJA",signatureDetail="TENDANG BADAN &amp; BAWAH -3 STAMINA",moveDiscount={K=3,O=3}},
+ {"KKGHE","KOTA UTARA",27,179,183,14,"GRAPPLER","B37149","21191B",.65,"24262D","C98A37",
+  variant="kkghe",card="614221",look={[6]=0,[7]=3,[9]=3,[10]=3,[11]="24232A",[12]="E8D4AA",[13]=3},
+  signature="KUNCI ARENA",signatureDetail="TAKEDOWN -4 STAMINA",moveDiscount={L=4}},
+ {"KKUNCE","KOTA SELATAN",28,176,181,13,"BOXER","B47959","171922",.24,"272433","834DA3",
+  variant="kkunce",card="472C60",look={[6]=0,[7]=1,[9]=1,[10]=1,[11]="24232A",[12]="EEEDE9"},
+  signature="DUA SUDUT",signatureDetail="HOOK &amp; UPPERCUT -2 STAMINA",moveDiscount={H=2,Y=2}}
 }
 C.venues={"INDONESIA ARENA","LAPANGAN SORE","ATAP KOTA","GUDANG 08","PANGGUNG EMAS"}
 C.leagues={"LOKAL","AMATIR","REGIONAL","NASIONAL","JUARA"}
 C.route={2,4,3,1,5}
 C.stats={"TENAGA","STAMINA","DAYA TAHAN","LANGKAH"}
-C.keys={"J","U","K","I","O","L","H","Y","B"}
-C.moves={H="HOOK",Y="UPPERCUT",B="PUKUL BADAN",J="JAB",U="CROSS",K="TENDANG BADAN",I="TENDANG ATAS",O="TENDANG BAWAH",L="TAKEDOWN"}
+C.gym={duration=600,drillSeconds=20,requiredMatches=3,requiredRagdoll=6,maxLevel=10,
+ names={"POWER","STAMINA","AGILITY"},
+ drills={"Pukul samsak","Latihan tempo","Latihan langkah"},
+}
+function C.gymBoost(f,levels)
+ if not levels then return end
+ f.power=(f.power or 1)*(1+.01*levels[1])
+ f.recovery=(f.recovery or 1)*(1+.02*levels[2])
+ f.speed=(f.speed or 1)*(1+.01*levels[3])
+end
+C.keys={"J","U","K","I","O","L","H","Y","B","N"}
+C.moves={H="HOOK",Y="UPPERCUT",B="PUKUL BADAN",J="JAB",U="CROSS",K="TENDANG BADAN",I="TENDANG ATAS",O="TENDANG BAWAH",L="TAKEDOWN",N="LUTUT"}
 C.missions={{"Selesaikan satu laga","games",1,60},{"Masukkan 20 serangan","hits",20,90},{"Blok 5 serangan","blocks",5,100},{"Menang dua kali","wins",2,140},{"Cetak KO","knockouts",1,160}}
 C.goods={{"SARUNG   /   TITANIUM",100,1,"A4B5CA"},{"CELANA   /   SENJA",150,2,"932145"},{"RAMBUT   /   PLATINA",200,3,"D8D4D3"},{"SARUNG   /   JADE",250,1,"19B997"}}
+C.cornerVIP={
+ passId=0, -- Replace with the pass ID for this experience to enable sales.
+ order={"onyx","crimson"},
+ sets={
+  onyx={name="ONYX GOLD",gloves="E2B34E",shorts="24232B",wrap="AC7B34",trim="F1D788"},
+  crimson={name="CRIMSON CHROME",gloves="CA3653",shorts="661D35",wrap="D9DCE5",trim="A7ADB9"},
+ },
+}
+function C.cornerSet(owned,key)
+ return owned and type(key)=="string" and C.cornerVIP.sets[key] and key or nil
+end
 C.options={
  {"SARUNG",{"E81E32","F3F0E6","F6AB34","185EE6","18191F"}},
  {"CELANA",{"101522","B32241","007F76","FEF4E5","1642AC"}},
@@ -53,6 +86,7 @@ end
 function C.look(id,profile)
  local f=C.people[id]
  local look={f[12],f[11],f[9],f[8],f[10],(id-1)%3,id%3+1,"21191A",id%3+1,(id+1)%3+1,"FFF3DE","E8D4AA",2}
+ if f.look then for k,value in pairs(f.look) do look[k]=value end end
  if profile then
   profile.gear[id]=profile.gear[id] or {}
   for k,v in pairs(profile.gear[id]) do look[k]=v end
@@ -70,17 +104,28 @@ function C.sanitize(id,gear)
  end
  return o
 end
-function C.dress(rig,id,profile,remote)
+function C.dress(rig,id,profile,remote,cornerSet)
  local o=remote and C.sanitize(id,remote) or C.look(id,profile)
- rig.style(o[1],o[2],o[3],o[5],o[4],o[6],o[7],o[8],o[9],o[10],id,o[11],o[12],o[13])
+ if cornerSet==nil and profile then cornerSet=C.cornerSet(profile.vipState=="owned",profile.vipSet) end
+ local kit=C.cornerVIP.sets[cornerSet]
+ if kit then o[1],o[2],o[11],o[12]=kit.gloves,kit.shorts,kit.wrap,kit.trim end
+ rig.style(o[1],o[2],o[3],o[5],o[4],o[6],o[7],o[8],o[9],o[10],id,o[11],o[12],o[13],C.people[id].variant,kit~=nil)
 end
+function C.dressRagdoll(rig)
+ rig.style("344451","26343F","26343F",.16,"89939C",0,1,"243039",2,2,3,"C7D1D5","55747B",2)
+ rig.model.Name="Ragdoll"
+end
+function C.applyFighter(f,id) f.moveDiscount=C.people[id].moveDiscount end
 function C.tier(p) return math.min(5,math.floor(p.points/3)+1) end
 function C.config(p,s,id,tier)
  local f=s.a
+ C.applyFighter(f,p.id)
+ C.applyFighter(s.b,id)
  f.power=1+p.level[1]*.035
  f.recovery=1+p.level[2]*.075
  f.resist=1-p.level[3]*.035
  f.speed=1+p.level[4]*.055
+ C.gymBoost(f,p.gym and p.gym.levels)
  f.skill=p.skill
  s.tempo=.86+.087*(tier or 2)
  s.b.power=.87+.073*(tier or 2)

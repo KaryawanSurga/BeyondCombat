@@ -6,6 +6,7 @@ local function checkRaka(scene)
 end
 checkRaka("home")
 click("Start")
+click("Format_mma")
 local red=false
 for i=1,820 do
  tick(1)

@@ -15,6 +15,9 @@
       "$className": "ServerScriptService",
       "Boot": {
         "$path": "Boot.server.luau"
+      },
+      "GymService": {
+        "$path": "GymService.luau"
       }
     },
     "StarterPlayer": {
